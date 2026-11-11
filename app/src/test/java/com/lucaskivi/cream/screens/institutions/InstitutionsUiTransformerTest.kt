@@ -7,6 +7,7 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.screens.institutions.components.AccountItemData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
 import com.lucaskivi.cream.ui.format.CurrencyFormatter
+import com.lucaskivi.cream.ui.format.FinancialAccountFormatter
 import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
@@ -19,7 +20,11 @@ import org.junit.jupiter.api.Test
 class InstitutionsUiTransformerTest {
 
     private val currencyFormatter: CurrencyFormatter = mockk()
-    private val transformer = InstitutionsUiTransformer(currencyFormatter)
+    private val financialAccountFormatter: FinancialAccountFormatter = mockk()
+    private val transformer = InstitutionsUiTransformer(
+        currencyFormatter = currencyFormatter,
+        financialAccountFormatter = financialAccountFormatter,
+    )
     private val chase = LinkedInstitution("item1", "ins_1", "Chase")
     private val checking = FinancialAccount(
         accountId = "acc1",
@@ -35,7 +40,7 @@ class InstitutionsUiTransformerTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(currencyFormatter)
+        confirmVerified(currencyFormatter, financialAccountFormatter)
     }
 
     @Nested
@@ -45,6 +50,7 @@ class InstitutionsUiTransformerTest {
         fun `shows the institution's name and each of its accounts`() {
             // Setup
             every { currencyFormatter.format(1234.5, "USD", any()) } returns "$1,234.50"
+            every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
             val institutionWithAccounts = LinkedInstitutionWithAccounts(chase, listOf(checking))
             val expected = InstitutionItemData(
                 itemId = "item1",
@@ -58,7 +64,10 @@ class InstitutionsUiTransformerTest {
 
             // Verify
             assertEquals(expected, result)
-            verify { currencyFormatter.format(1234.5, "USD", any()) }
+            verify {
+                currencyFormatter.format(1234.5, "USD", any())
+                financialAccountFormatter.formatDetails(checking)
+            }
         }
     }
 
@@ -66,9 +75,10 @@ class InstitutionsUiTransformerTest {
     inner class ToAccountItemData {
 
         @Test
-        fun `shows the masked number, type, and formatted balance`() {
+        fun `shows the name, details, and formatted balance`() {
             // Setup
             every { currencyFormatter.format(1234.5, "USD", any()) } returns "$1,234.50"
+            every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
             val expected = AccountItemData("acc1", "Total Checking", "•••• 1234 · Depository", "$1,234.50")
 
             // Test
@@ -76,24 +86,12 @@ class InstitutionsUiTransformerTest {
 
             // Verify
             assertEquals(expected, result)
-            verify { currencyFormatter.format(1234.5, "USD", any()) }
+            verify {
+                currencyFormatter.format(1234.5, "USD", any())
+                financialAccountFormatter.formatDetails(checking)
+            }
         }
 
-        @Test
-        fun `shows only the type when there's no mask`() {
-            // Setup
-            val account = checking.copy(
-                mask = null,
-            )
-            every { currencyFormatter.format(1234.5, "USD", any()) } returns "$1,234.50"
-
-            // Test
-            val result = transformer.toAccountItemData(account)
-
-            // Verify
-            assertEquals("Depository", result.details)
-            verify { currencyFormatter.format(1234.5, "USD", any()) }
-        }
     }
 
     @Nested

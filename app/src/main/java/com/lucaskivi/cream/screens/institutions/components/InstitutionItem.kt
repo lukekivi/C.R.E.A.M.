@@ -33,10 +33,12 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitution
  * @param data What the institution shows.
  * @param onDisconnect Called with [InstitutionItemData.institution] when the user chooses
  * Disconnect.
+ * @param onAccountClick Called with an account's ID when the user taps that account.
  */
 fun LazyListScope.institutionItem(
     data: InstitutionItemData,
     onDisconnect: (LinkedInstitution) -> Unit,
+    onAccountClick: (String) -> Unit,
 ) {
     this.item(key = data.itemId) {
         InstitutionHeader(
@@ -48,7 +50,10 @@ fun LazyListScope.institutionItem(
         items = data.accounts,
         key = { account -> account.accountId },
     ) { account ->
-        AccountItem(account)
+        AccountItem(
+            data = account,
+            onClick = { onAccountClick(account.accountId) },
+        )
     }
     this.item(key = "${data.itemId}-divider") {
         HorizontalDivider()

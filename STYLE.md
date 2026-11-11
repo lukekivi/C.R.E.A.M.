@@ -252,6 +252,64 @@ below the composable.
 - `*Data` fields hold display-ready values: formatted strings, flags, ids. A composable never 
  formats, cases, or joins them.
 - Never build UI from a domain model.
+- A type that feeds a composable lives in that composable's file in the screen's `components`
+ subpackage, never in the ViewModel file. The ViewModel file declares only the screen's master
+ state: the `UiState` and the sealed type that picks which content the screen shows.
+
+#### Lazy lists
+
+A lazy list is its own composable, `<Screen>List`, in the screen's `components` subpackage. It takes
+`items: List<<Screen>ListItem>`, and `<Screen>ListItem` is a sealed interface declared below it in
+the same file, with a `key: String`. Each variant is one kind of entry and wraps what its composable
+shows (its `*Data`, or a plain value for a one-field composable). The `UiState` holds the list.
+
+- The UI transformer builds the whole list, including headers, separators, and empty-state
+ entries. The screen never decides which entries to show: it never checks a list for emptiness,
+ groups, or filters.
+- `<Screen>List` renders the list with one `items(items, key = { it.key })` call and a `when` that
+ maps each variant to its composable.
+- The entries' composables live in the list's file, below `<Screen>ListItem`, as `private`
+ composables. Each `*Data` stays public, below its composable, since the transformer builds it.
+
+```kotlin
+// components/FooList.kt
+@Composable
+fun FooList(
+    items: List<FooListItem>,
+) {
+    LazyColumn {
+        items(
+            items = items,
+            key = { item -> item.key },
+        ) { item ->
+            when (item) {
+                is FooListItem.Header -> FooHeader(item.title)
+                is FooListItem.Row -> FooRow(item.data)
+                FooListItem.Empty -> FooEmpty()
+            }
+        }
+    }
+}
+
+sealed interface FooListItem {
+    val key: String
+
+    data class Header(
+        override val key: String,
+        val title: String,
+    ) : FooListItem
+
+    data class Row(
+        val data: FooRowData,
+    ) : FooListItem {
+        override val key: String = data.id
+    }
+
+    data object Empty : FooListItem {
+        override val key: String = "empty"
+    }
+}
+```
 
 ### Who creates it?
 

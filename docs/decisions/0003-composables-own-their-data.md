@@ -20,7 +20,7 @@ Problems:
 ## Decision
 
 1. **The ViewModel owns the screen's master `UiState`**: which content, dialogs, and flags are present.
-2. **Each composable that takes structured data owns a `<Name>Data` type**, declared below it in its own file `<Name>.kt`, in the screen's `components` subpackage, and named after it (`AccountItem` takes `AccountItemData`).
+2. **Each composable that takes structured data owns a `<Name>Data` type**, declared below it in its own file `<Name>.kt`, in the screen's `components` subpackage, and named after it (`AccountItem` takes `AccountItemData`). The exception is a lazy list's entries: their composables are private to the list's file, each followed by its `*Data`.
 3. **`*Data` holds display-ready values.** Composables don't format.
 4. **No UI is built from domain models.**
 5. **Each screen that shows domain data has a `<Screen>UiTransformer`**, constructor-injected into the ViewModel, that performs every domain → UI conversion, including formatting (it takes `CurrencyFormatter`). ViewModel tests mock it; it has its own unit test. This mirrors the datasource transformer pattern.
