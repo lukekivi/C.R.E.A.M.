@@ -8,14 +8,17 @@ import com.lucaskivi.cream.screens.institutions.components.AccountItemData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
 import com.lucaskivi.cream.screens.institutions.components.institutionItem
 import com.lucaskivi.cream.ui.format.CurrencyFormatter
+import com.lucaskivi.cream.ui.format.FinancialAccountFormatter
 
 /**
  * Converts institution domain models into what the Institutions screen shows.
  *
  * @param currencyFormatter Formats account balances for display.
+ * @param financialAccountFormatter Formats each account's masked number and type for display.
  */
 class InstitutionsUiTransformer(
     private val currencyFormatter: CurrencyFormatter,
+    private val financialAccountFormatter: FinancialAccountFormatter,
 ) {
 
     /**
@@ -44,13 +47,6 @@ class InstitutionsUiTransformer(
     fun toAccountItemData(
         account: FinancialAccount,
     ): AccountItemData {
-        val type = account.type.name
-            .lowercase()
-            .replaceFirstChar { it.titlecase() }
-        val details = listOfNotNull(
-            account.mask?.let { "•••• $it" },
-            type,
-        ).joinToString(" · ")
         val balance = currencyFormatter.format(
             account.balanceCurrent,
             account.isoCurrencyCode,
@@ -58,7 +54,7 @@ class InstitutionsUiTransformer(
         return AccountItemData(
             accountId = account.accountId,
             name = account.displayName,
-            details = details,
+            details = financialAccountFormatter.formatDetails(account),
             balance = balance,
         )
     }

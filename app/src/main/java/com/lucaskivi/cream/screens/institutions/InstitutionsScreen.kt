@@ -40,18 +40,21 @@ import com.lucaskivi.cream.link.rememberInstitutionLinkLauncher
 import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
 import com.lucaskivi.cream.screens.institutions.components.institutionItem
 import com.lucaskivi.cream.ui.LocalDataContainer
+import com.lucaskivi.cream.ui.component.ErrorDialog
 import com.lucaskivi.cream.ui.event.EventsEffect
 
 /**
  * Lists the user's linked institutions with their accounts and balances, and lets the user
- * link a new one, pull to refresh, and disconnect one.
+ * link a new one, pull to refresh, disconnect one, and open an account.
  *
  * @param onNavigateBack Called when the user leaves the screen.
+ * @param onAccountClick Called with an account's ID when the user taps that account.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InstitutionsScreen(
     onNavigateBack: () -> Unit,
+    onAccountClick: (String) -> Unit,
 ) {
     val dataContainer = LocalDataContainer.current
     val viewModel: InstitutionsViewModel = viewModel(factory = InstitutionsViewModel.factory(dataContainer))
@@ -110,6 +113,7 @@ fun InstitutionsScreen(
                     InstitutionList(
                         institutions = content.institutions,
                         onDisconnect = viewModel::requestDisconnect,
+                        onAccountClick = onAccountClick,
                     )
                 }
             }
@@ -193,11 +197,13 @@ private fun EmptyState(
  *
  * @param institutions What each institution shows.
  * @param onDisconnect Called when the user chooses to disconnect an institution.
+ * @param onAccountClick Called with an account's ID when the user taps that account.
  */
 @Composable
 private fun InstitutionList(
     institutions: List<InstitutionItemData>,
     onDisconnect: (LinkedInstitution) -> Unit,
+    onAccountClick: (String) -> Unit,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 88.dp),
@@ -207,31 +213,10 @@ private fun InstitutionList(
             institutionItem(
                 data = institution,
                 onDisconnect = onDisconnect,
+                onAccountClick = onAccountClick,
             )
         }
     }
-}
-
-/**
- * Shows [message] until the user dismisses it.
- *
- * @param message Human-readable error message.
- * @param onDismiss Called when the user dismisses the dialog.
- */
-@Composable
-private fun ErrorDialog(
-    message: String,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("OK")
-            }
-        },
-    )
 }
 
 /**

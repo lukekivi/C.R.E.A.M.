@@ -7,6 +7,25 @@ package com.lucaskivi.cream.navigation
  */
 sealed class MainRoute {
     /**
+     * Detail destination for a single financial account.
+     *
+     * @property accountId The account to show.
+     */
+    data class AccountDetail(
+        val accountId: String,
+    ) : MainRoute()
+
+    /**
+     * Primary destination shown to a signed-in user.
+     */
+    data object Home : MainRoute()
+
+    /**
+     * Linked institutions, with their accounts and balances.
+     */
+    data object Institutions : MainRoute()
+
+    /**
      * Initial destination shown while the app determines whether a user is signed in.
      */
     data object Loading : MainRoute()
@@ -20,14 +39,4 @@ sealed class MainRoute {
      * Account-creation destination for new users.
      */
     data object Register : MainRoute()
-
-    /**
-     * Primary destination shown to a signed-in user.
-     */
-    data object Home : MainRoute()
-
-    /**
-     * Linked institutions, with their accounts and balances.
-     */
-    data object Institutions : MainRoute()
 }

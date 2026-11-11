@@ -1,5 +1,6 @@
 package com.lucaskivi.cream.screens.institutions.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,18 +13,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * One account: its name, masked number and type, and its current balance. Not clickable.
+ * One account: its name, masked number and type, and its current balance.
  *
  * @param data What the account shows.
+ * @param onClick Called when the user taps the account.
  */
 @Composable
 fun AccountItem(
     data: AccountItemData,
+    onClick: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(
                 horizontal = 16.dp,
                 vertical = 8.dp,
