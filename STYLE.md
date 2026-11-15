@@ -229,25 +229,79 @@ class FooViewModel(
 
 The `UiState` type is defined **below** the ViewModel class, not above. The ViewModel is the primary declaration; UiState is a supporting type.
 
-Change `mutableUiState` with `update { }`, not by assigning its `value`.
+## UI state
 
-## Declarative UiState
+A screen's UI state is owned by a data class defined in its ViewModel. These data classes come in 
+the form of `<FeatureName>UiState`. It declares how the screen should look right now. Screen 
+component data that depends on business logic should all come from this.
 
-A `UiState` should describe what the screen shows, so the composable can render it directly. Use a sealed interface when the screen has distinct states (such as `Loading`, `Empty`, and `Loaded`); otherwise, plain properties are enough.
+### Who defines it?
+Each screen has one `UiState`, defined in the same file as its ViewModel, but composed of 
+[data classes](#composable-data) and other basic state. 
 
+The ViewModel holds it in a private `mutableUiState` and exposes it read-only as 
+`uiState: StateFlow<FooUiState>`. Only the ViewModel changes it, and it changes it via
+`mutableUiState.update { it.copy(...) }`.
+
+#### Composable data
+
+A composable that takes structured data takes one `data: <Name>Data` parameter, named after the 
+composable: `AccountItem` takes `AccountItemData`. The class is declared in the composable's file,
+below the composable.
+
+- `*Data` fields hold display-ready values: formatted strings, flags, ids. A composable never 
+ formats, cases, or joins them.
+- Never build UI from a domain model.
+
+### Who creates it?
+
+UI state is produced in two ways:
+1. From domain state via a [UI transformer](#ui-transformers)
+2. Sensible defaults in the ViewModel initialization
+
+### Who consumes it?
+The screen collects it with `collectAsStateWithLifecycle()` and hands each piece to the composable
+that shows it.
+
+### Example
+The composable state is defined as follows:
 ```kotlin
+/**
+ * ...
+ */
+@Composable
+fun AccountItem(
+    data: AccountItemData,
+) {
+    ...
+}
+
+/**
+ * What an [AccountItem] shows.
+ * ...
+ */
+data class AccountItemData(
+    val accountId: String,
+    val name: String,
+    val details: String,
+    val balance: String,
+)
+```
+And the ViewModel manages it like so:
+```kotlin
+class FooViewModel(
+    ...,
+    private val fooUiTransformer: FooUiTransformer,
+) : ViewModel() {
+    private val mutableUiState = MutableStateFlow(FooUiState())
+    val uiState: StateFlow<FooUiState> = mutableUiState.asStateFlow()
+}
+
 data class FooUiState(
-    val content: FooContent = FooContent.Loading,
+    val header: FooHeaderData = FooHeaderData.Empty,
+    val items: List<FooItemData> = emptyList(),
     val isRefreshing: Boolean = false,
 )
-
-sealed interface FooContent {
-    data object Loading : FooContent
-    data object Empty : FooContent
-    data class Loaded(
-        val items: List<Item>,
-    ) : FooContent
-}
 ```
 
 ## Events
@@ -280,6 +334,9 @@ EventsEffect(viewModel.events) { event ->
 - A feature package holds behavior: interfaces, implementations, factories, composables.
 - Data types it exposes (data classes, enums, sealed types) go in its `model` subpackage.
 - A screen's `UiState` stays in the screen package, next to its ViewModel.
+- A screen's composables, other than the screen composable itself, go in its `components` subpackage.
+- A composable's `*Data` type stays in the composable's file.
+- A screen's UI transformer stays in the screen package.
 
 ## Companion objects
 
@@ -382,9 +439,26 @@ fun authDataSource(): AuthDataSource = AuthDataSourceImpl.create()
 
 ## Transformers
 
+### Datasource transformers
+
 When a datasource impl converts raw payloads (callable responses, API bodies) into models, that conversion lives in a `<Feature>Transformer` class in the same package, e.g. `InstitutionTransformer`. Keeping it out of the impl makes the mapping testable and lets impl tests mock it.
 
 - The transformer is an `internal` class injected through the impl's constructor; the module's factory passes the real one.
 - Impl tests mock the transformer. They verify what is sent to the backend, that the response is handed to the transformer, and that the transformer's result (or failure) is returned.
-- Outside datasource impls, a conversion that nothing needs to mock can be a `private` or `internal` extension function in the file that uses it.
+- Outside datasource impls and screens, a conversion that nothing needs to mock can be a `private` or `internal` extension function in the file that uses it.
 - Helpers that aren't specific to one feature, such as casts, go in a neutral extensions file in the module (e.g. `com.lucaskivi.cream.remote.CastExtensions`), not in the transformer.
+
+### UI transformers
+
+UI transformers manage transforming ViewModel internal state into external state that is consumed by
+the UI. They are named like `<Screen>UiTransformer`, e.g. `InstitutionsUiTransformer`. They cover 
+composable `*Data` and any `UiState` value derived from a domain model. A screen that shows nothing
+derived from a domain model has no UI transformer.
+
+- The transformer is a class in the screen package, injected through the ViewModel's constructor. The ViewModel's factory constructs it, passing its own dependencies (e.g. `CurrencyFormatter`).
+- Methods are named `to<Target>`: `toAccountItemData(account)`, `toConfirmDisconnect(institution)`.
+- The respective ViewModel is the only thing that ever calls the transformer.
+
+#### Testing
+`<Screen>UiTransformerTest` covers the mapping and formatting. ViewModel tests mock the transformer 
+and verify that domain models are handed to it and its results land in the `UiState`.

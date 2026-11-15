@@ -3,6 +3,7 @@ package com.lucaskivi.cream.screens.home
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
+import com.lucaskivi.cream.screens.home.components.ProfileSectionData
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
@@ -25,11 +26,18 @@ class HomeViewModelTest {
 
     private val authRepository: AuthRepository = mockk()
     private val institutionRepository: InstitutionRepository = mockk()
+    private val uiTransformer: HomeUiTransformer = mockk()
+    private val profile = ProfileSectionData(
+        initial = "?",
+        name = "there",
+    )
     private lateinit var viewModel: HomeViewModel
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { authRepository.currentUser } returns null
+        every { uiTransformer.toProfileSectionData(null) } returns profile
         every { authRepository.authStateFlow } returns emptyFlow()
         justRun { authRepository.signOut() }
         viewModel = createViewModel()
@@ -37,7 +45,7 @@ class HomeViewModelTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(authRepository, institutionRepository)
+        confirmVerified(authRepository, institutionRepository, uiTransformer)
         Dispatchers.resetMain()
     }
 
@@ -54,6 +62,8 @@ class HomeViewModelTest {
 
             // Verify
             coVerify {
+                authRepository.currentUser
+                uiTransformer.toProfileSectionData(null)
                 authRepository.authStateFlow
                 institutionRepository.clearLocalCache()
                 authRepository.signOut()
@@ -71,6 +81,8 @@ class HomeViewModelTest {
 
             // Verify
             coVerify {
+                authRepository.currentUser
+                uiTransformer.toProfileSectionData(null)
                 authRepository.authStateFlow
                 institutionRepository.clearLocalCache()
                 authRepository.signOut()
@@ -82,5 +94,6 @@ class HomeViewModelTest {
         HomeViewModel(
             authRepository = authRepository,
             institutionRepository = institutionRepository,
+            uiTransformer = uiTransformer,
         )
 }
