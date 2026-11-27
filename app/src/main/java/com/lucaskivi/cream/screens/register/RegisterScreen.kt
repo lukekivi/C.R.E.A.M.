@@ -27,7 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 
 /**
  * Account creation screen with email, password, and confirm-password fields.
@@ -38,8 +38,8 @@ import com.lucaskivi.cream.ui.LocalAppContainer
 fun RegisterScreen(
     onNavigateBack: () -> Unit,
 ) {
-    val appContainer = LocalAppContainer.current
-    val viewModel: RegisterViewModel = viewModel(factory = RegisterViewModel.factory(appContainer))
+    val dataContainer = LocalDataContainer.current
+    val viewModel: RegisterViewModel = viewModel(factory = RegisterViewModel.factory(dataContainer))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }

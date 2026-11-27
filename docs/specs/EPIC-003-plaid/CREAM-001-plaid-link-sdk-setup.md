@@ -30,14 +30,14 @@ Add the Plaid Link Android SDK so the app can launch Plaid Link. Prerequisite fo
 
 - `com.plaid.link:sdk-core` is declared in `gradle/libs.versions.toml` at the latest stable version and consumed by `:app/build.gradle.kts` via the version catalog.
 - No `PLAID_PUBLIC_KEY` / `PLAID_ENV` (or any other Plaid) BuildConfig fields are added. Current Plaid docs need no client-side key or environment (see findings).
-- `CreamApplication.onCreate()` gets no Plaid initialization, because current Plaid docs require none. If `/plan` finds otherwise, any init goes after `appContainer` setup.
+- `CreamApplication.onCreate()` gets no Plaid initialization, because current Plaid docs require none. If `/plan` finds otherwise, any init goes after `dataContainer` setup.
 - `./gradlew :app:assembleDebug` passes.
 
 **Reconnaissance findings**
 
 - `gradle/libs.versions.toml` — no Plaid entry yet. Catalog style is `[versions]` ref + `[libraries]` entry.
 - `app/build.gradle.kts` — the only consumer. `:data` and the datasources do not need the SDK.
-- `app/src/main/java/com/lucaskivi/cream/CreamApplication.kt` — `onCreate()` only builds `AppContainer`. There is no explicit Firebase init; Firebase auto-initializes through its content provider. The ticket's "after Firebase init" therefore has no concrete line to anchor to.
+- `app/src/main/java/com/lucaskivi/cream/CreamApplication.kt` — `onCreate()` only builds `DataContainer`. There is no explicit Firebase init; Firebase auto-initializes through its content provider. The ticket's "after Firebase init" therefore has no concrete line to anchor to.
 - `settings.gradle.kts` — `mavenCentral()` is already in `dependencyResolutionManagement`, so no repository change is needed.
 - `app/src/main/AndroidManifest.xml` — the `INTERNET` permission is already present. Plaid's camera/audio permissions are needed only for Identity Verification, which is out of scope.
 - **Plaid docs (plaid.com/docs/link/android, checked 2026-11-06):**

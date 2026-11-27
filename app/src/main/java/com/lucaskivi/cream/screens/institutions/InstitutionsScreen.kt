@@ -39,7 +39,7 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.link.rememberInstitutionLinkLauncher
 import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
 import com.lucaskivi.cream.screens.institutions.components.institutionItem
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 import com.lucaskivi.cream.ui.event.EventsEffect
 
 /**
@@ -53,8 +53,8 @@ import com.lucaskivi.cream.ui.event.EventsEffect
 fun InstitutionsScreen(
     onNavigateBack: () -> Unit,
 ) {
-    val appContainer = LocalAppContainer.current
-    val viewModel: InstitutionsViewModel = viewModel(factory = InstitutionsViewModel.factory(appContainer))
+    val dataContainer = LocalDataContainer.current
+    val viewModel: InstitutionsViewModel = viewModel(factory = InstitutionsViewModel.factory(dataContainer))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val linkLauncher = rememberInstitutionLinkLauncher(viewModel::onLinkResult)
 

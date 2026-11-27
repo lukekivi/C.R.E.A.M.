@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lucaskivi.cream.screens.home.components.ProfileSection
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 
 /**
  * Home screen showing the signed-in user's profile, a way to their linked institutions, and a
@@ -30,8 +30,8 @@ import com.lucaskivi.cream.ui.LocalAppContainer
 fun HomeScreen(
     onNavigateToInstitutions: () -> Unit,
 ) {
-    val appContainer = LocalAppContainer.current
-    val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(appContainer))
+    val dataContainer = LocalDataContainer.current
+    val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(dataContainer))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(

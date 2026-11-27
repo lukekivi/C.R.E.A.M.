@@ -5,7 +5,7 @@ status: todo
 created: 2026-10-19
 ---
 
-`AppContainer` is a process-wide singleton and the Room database is not scoped to a user. If one user signs out and another signs in, the second user sees the first user's institutions, accounts, and transactions. Fix before any real data is linked.
+`DataContainer` is a process-wide singleton and the Room database is not scoped to a user. If one user signs out and another signs in, the second user sees the first user's institutions, accounts, and transactions. Fix before any real data is linked.
 
 ## Scope
 
@@ -39,7 +39,7 @@ created: 2026-10-19
 - `app/src/main/java/com/lucaskivi/cream/screens/home/HomeScreen.kt` — button wired to `viewModel::signOut`.
 - `data/src/main/java/com/lucaskivi/cream/data/repository/auth/AuthRepository.kt` / `AuthRepositoryImpl.kt` — `fun signOut()` (non-suspend) → `AuthDataSource.signOut()` → `firebaseAuth.signOut()` in `remote-datasource/.../auth/AuthDataSourceImpl.kt`. Its KDoc says "clears the local session" — Firebase session only today.
 - `app/src/main/java/com/lucaskivi/cream/screens/main/MainViewModel.kt` — collects `authStateFlow` (drives signed-in/out routing); sign-out is observed here, not initiated.
-- `data/src/main/java/com/lucaskivi/cream/data/di/AppContainer.kt` — process-wide singleton building both repositories independently; no cross-repo coordinator exists.
+- `data/src/main/java/com/lucaskivi/cream/data/di/DataContainer.kt` — process-wide singleton building both repositories independently; no cross-repo coordinator exists.
 - `data/src/main/java/com/lucaskivi/cream/data/repository/institution/InstitutionRepository.kt` / `InstitutionRepositoryImpl.kt` — no clear/wipe operation; `disconnectInstitution` deletes one item locally after remote success.
 - `local-datasource/src/main/java/com/lucaskivi/cream/institution/InstitutionDao.kt` — has per-item `deleteInstitution(itemId)`; no delete-all. `InstitutionLocalDataSource.kt` / `InstitutionLocalDataSourceImpl.kt` mirror it.
 - `local-datasource/.../FinancialAccountEntity.kt`, `TransactionEntity.kt` — FKs with `onDelete = CASCADE` up to `linked_institution`.
@@ -69,8 +69,8 @@ Signing out from the Home screen wipes every cached institution, account, transa
 ### Approaches considered
 
 - **A. Orchestrate in `HomeViewModel` (chosen).** The ViewModel takes both repositories and runs clear-then-sign-out in `viewModelScope`. Smallest change, one call site. Sign-outs the user didn't start are not covered (deferred).
-- **B. Coordinator in `:data`** (e.g. a session class built in `AppContainer` from both repositories). Reusable and keeps repositories independent, but it adds an abstraction for a single caller. Revisit with the uid-change follow-up.
-- **C. Clear when `authStateFlow` emits null** (an observer in `AppContainer`/`MainViewModel`). Covers every sign-out path, but races the next sign-in and in-flight sync writes, and hides a destructive side effect behind a state observer.
+- **B. Coordinator in `:data`** (e.g. a session class built in `DataContainer` from both repositories). Reusable and keeps repositories independent, but it adds an abstraction for a single caller. Revisit with the uid-change follow-up.
+- **C. Clear when `authStateFlow` emits null** (an observer in `DataContainer`/`MainViewModel`). Covers every sign-out path, but races the next sign-in and in-flight sync writes, and hides a destructive side effect behind a state observer.
 
 ### Related code
 
@@ -91,9 +91,9 @@ Signing out from the Home screen wipes every cached institution, account, transa
   - `InstitutionDao`: `@Query("DELETE FROM linked_institution") suspend fun deleteAllInstitutions()`. The CASCADE FKs remove child rows (Room enables `foreign_keys`, and `deleteInstitution` already relies on this). KDoc: removes every institution along with its accounts, transactions, and stored cursor.
   - `InstitutionLocalDataSource` (+ impl): `suspend fun deleteAllInstitutions()`, which delegates to the DAO.
   - `InstitutionRepository` (+ impl): `suspend fun clearLocalCache(): NetworkResult<Unit>` = `catching { localDataSource.deleteAllInstitutions() }`. It returns a result instead of throwing, matching the repository's result-returning convention for mutations. KDoc: local only, no backend call; linked institutions stay on the backend and repopulate on the next refresh, with a full history resync. Don't name Room in the KDoc.
-  - `HomeViewModel`: the constructor gains `private val institutionRepository: InstitutionRepository` (per-line, trailing comma). `signOut()` becomes a block body: `viewModelScope.launch { institutionRepository.clearLocalCache(); authRepository.signOut() }`. The result of the clear is ignored. Update the class and `signOut` KDoc: the cache is cleared first, and sign-out proceeds even if clearing fails. The factory passes `appContainer.institutionRepository`.
+  - `HomeViewModel`: the constructor gains `private val institutionRepository: InstitutionRepository` (per-line, trailing comma). `signOut()` becomes a block body: `viewModelScope.launch { institutionRepository.clearLocalCache(); authRepository.signOut() }`. The result of the clear is ignored. Update the class and `signOut` KDoc: the cache is cleared first, and sign-out proceeds even if clearing fails. The factory passes `dataContainer.institutionRepository`.
 - **Lifecycle.** Home leaves composition only after `authStateFlow` emits null, which happens after `authRepository.signOut()`. So `viewModelScope` outlives the clear. A double tap just clears twice (idempotent), so no in-progress guard is needed.
-- **Untouched:** `AuthRepository`/`AuthRepositoryImpl`, `AppContainer`, `CreamDatabase` (no schema/version change), `MainViewModel`.
+- **Untouched:** `AuthRepository`/`AuthRepositoryImpl`, `DataContainer`, `CreamDatabase` (no schema/version change), `MainViewModel`.
 
 ### Implementation plan
 

@@ -15,7 +15,7 @@ import com.lucaskivi.cream.screens.institutions.institutionsEntry
 import com.lucaskivi.cream.screens.loading.loadingEntry
 import com.lucaskivi.cream.screens.login.loginEntry
 import com.lucaskivi.cream.screens.register.registerEntry
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 
 /**
  * Root navigation graph for the app.
@@ -25,9 +25,9 @@ import com.lucaskivi.cream.ui.LocalAppContainer
  */
 @Composable
 fun MainNavGraph() {
-    val appContainer = LocalAppContainer.current
+    val dataContainer = LocalDataContainer.current
     val viewModel: MainViewModel = viewModel(
-        factory = MainViewModel.factory(appContainer)
+        factory = MainViewModel.factory(dataContainer)
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val backStack = remember { mutableStateListOf<MainRoute>(MainRoute.Loading) }

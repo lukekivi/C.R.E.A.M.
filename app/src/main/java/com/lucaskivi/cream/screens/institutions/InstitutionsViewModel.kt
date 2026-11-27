@@ -8,11 +8,10 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
-import com.lucaskivi.cream.ui.format.CurrencyFormatter
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -303,23 +302,25 @@ class InstitutionsViewModel(
         private const val SYNC_FAILED_MESSAGE = "Couldn't sync transactions for some institutions."
 
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [InstitutionsViewModel] from
-         * [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [InstitutionsViewModel] from the
+         * repositories on [dataContainer] and the dependencies on a new [InstitutionsContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    InstitutionsViewModel(
-                        institutionRepository = appContainer.institutionRepository,
-                        uiTransformer = InstitutionsUiTransformer(CurrencyFormatter()),
+                ): T {
+                    val container = InstitutionsContainer()
+                    return InstitutionsViewModel(
+                        institutionRepository = dataContainer.institutionRepository,
+                        uiTransformer = container.uiTransformer,
                     ) as T
+                }
             }
     }
 }

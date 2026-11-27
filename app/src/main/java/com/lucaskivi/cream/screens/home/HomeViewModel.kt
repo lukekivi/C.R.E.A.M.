@@ -3,7 +3,7 @@ package com.lucaskivi.cream.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.screens.home.components.ProfileSectionData
@@ -69,23 +69,26 @@ class HomeViewModel(
 
     companion object {
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [HomeViewModel] from [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [HomeViewModel] from the
+         * repositories on [dataContainer] and the dependencies on a new [HomeContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    HomeViewModel(
-                        authRepository = appContainer.authRepository,
-                        institutionRepository = appContainer.institutionRepository,
-                        uiTransformer = HomeUiTransformer(),
+                ): T {
+                    val container = HomeContainer()
+                    return HomeViewModel(
+                        authRepository = dataContainer.authRepository,
+                        institutionRepository = dataContainer.institutionRepository,
+                        uiTransformer = container.uiTransformer,
                     ) as T
+                }
             }
     }
 }

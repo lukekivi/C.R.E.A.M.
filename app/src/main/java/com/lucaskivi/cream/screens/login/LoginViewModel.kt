@@ -13,7 +13,7 @@ import com.lucaskivi.cream.R
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -147,19 +147,20 @@ class LoginViewModel(
         private const val SIGN_IN_FAILED_MESSAGE = "Couldn't sign in. Please try again."
 
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [LoginViewModel] from [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [LoginViewModel] from
+         * [dataContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the dependencies the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
                 ): T =
-                    LoginViewModel(appContainer.authRepository) as T
+                    LoginViewModel(dataContainer.authRepository) as T
             }
     }
 }

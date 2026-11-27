@@ -1,0 +1,50 @@
+package com.lucaskivi.cream.data.di
+
+import android.content.Context
+import com.lucaskivi.cream.data.repository.auth.AuthRepository
+import com.lucaskivi.cream.data.repository.auth.AuthRepositoryImpl
+import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
+import com.lucaskivi.cream.data.repository.institution.InstitutionRepositoryImpl
+import com.lucaskivi.cream.local.LocalDataSourceContainer
+import com.lucaskivi.cream.local.localDataSourceContainer
+import com.lucaskivi.cream.remote.RemoteDataSourceContainer
+import com.lucaskivi.cream.remote.remoteDataSourceContainer
+
+/**
+ * Manual dependency injection container for the data layer.
+ *
+ * Builds each datasource module's container once and wires its datasources into repositories.
+ * Held as a singleton on [DataContainerProvider] (i.e. the Application class).
+ *
+ * @param context Application context passed to datasources that require it.
+ */
+class DataContainer(
+    context: Context,
+) {
+    /**
+     * The app's remote datasources, shared by every repository that needs one.
+     */
+    private val remoteDataSourceContainer: RemoteDataSourceContainer =
+        remoteDataSourceContainer()
+
+    /**
+     * The app's on-device datasources, shared by every repository that needs one.
+     */
+    private val localDataSourceContainer: LocalDataSourceContainer =
+        localDataSourceContainer(context)
+
+    /**
+     * Singleton [InstitutionRepository] for the app.
+     */
+    val institutionRepository: InstitutionRepository =
+        InstitutionRepositoryImpl(
+            remoteDataSourceContainer.institution,
+            localDataSourceContainer.institution,
+        )
+
+    /**
+     * Singleton [AuthRepository] for the app.
+     */
+    val authRepository: AuthRepository =
+        AuthRepositoryImpl(remoteDataSourceContainer.auth)
+}

@@ -2,7 +2,7 @@ package com.lucaskivi.cream.screens.fixture
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,19 +47,19 @@ class FixtureViewModel(
 
     companion object {
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [FixtureViewModel] from [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [FixtureViewModel] from [dataContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the dependencies the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
                 ): T =
-                    FixtureViewModel(appContainer.authRepository) as T
+                    FixtureViewModel(dataContainer.authRepository) as T
             }
     }
 }

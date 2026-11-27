@@ -29,7 +29,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 
 /**
  * Sign-in screen with email/password and Google Sign-In options.
@@ -40,8 +40,8 @@ import com.lucaskivi.cream.ui.LocalAppContainer
 fun LoginScreen(
     onNavigateToRegister: () -> Unit,
 ) {
-    val appContainer = LocalAppContainer.current
-    val viewModel: LoginViewModel = viewModel(factory = LoginViewModel.factory(appContainer))
+    val dataContainer = LocalDataContainer.current
+    val viewModel: LoginViewModel = viewModel(factory = LoginViewModel.factory(dataContainer))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var email by remember { mutableStateOf("") }
