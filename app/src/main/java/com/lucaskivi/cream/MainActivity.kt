@@ -5,9 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
-import com.lucaskivi.cream.data.di.AppContainerProvider
+import com.lucaskivi.cream.data.di.DataContainerProvider
 import com.lucaskivi.cream.screens.main.MainNavGraph
-import com.lucaskivi.cream.ui.LocalAppContainer
+import com.lucaskivi.cream.ui.LocalDataContainer
 import com.lucaskivi.cream.ui.theme.CREAMTheme
 
 /**
@@ -19,10 +19,10 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val appContainer = (applicationContext as AppContainerProvider).appContainer
+        val dataContainer = (applicationContext as DataContainerProvider).dataContainer
         setContent {
             CREAMTheme {
-                CompositionLocalProvider(LocalAppContainer provides appContainer) {
+                CompositionLocalProvider(LocalDataContainer provides dataContainer) {
                     MainNavGraph()
                 }
             }

@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,19 +97,20 @@ class RegisterViewModel(
         private const val CREATE_ACCOUNT_FAILED_MESSAGE = "Couldn't create your account. Please try again."
 
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [RegisterViewModel] from [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [RegisterViewModel] from
+         * [dataContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the dependencies the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
                 ): T =
-                    RegisterViewModel(appContainer.authRepository) as T
+                    RegisterViewModel(dataContainer.authRepository) as T
             }
     }
 }

@@ -3,7 +3,7 @@ package com.lucaskivi.cream.screens.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.lucaskivi.cream.data.di.AppContainer
+import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.model.User
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,19 +57,20 @@ class MainViewModel(
 
     companion object {
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [MainViewModel] from [appContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [MainViewModel] from
+         * [dataContainer].
          *
-         * @param appContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the dependencies the ViewModel requires.
          */
         fun factory(
-            appContainer: AppContainer,
+            dataContainer: DataContainer,
         ) =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
                 ): T =
-                    MainViewModel(appContainer.authRepository) as T
+                    MainViewModel(dataContainer.authRepository) as T
             }
     }
 }
