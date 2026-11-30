@@ -47,11 +47,11 @@ fun RegisterScreen(
     var passwordMismatch by remember { mutableStateOf(false) }
 
     Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             "Create Account",
@@ -64,8 +64,8 @@ fun RegisterScreen(
             onValueChange = { email = it },
             label = { Text("Email") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
         )
         Spacer(Modifier.height(12.dp))
 
@@ -75,8 +75,8 @@ fun RegisterScreen(
             label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
         )
         Spacer(Modifier.height(12.dp))
 
@@ -88,8 +88,8 @@ fun RegisterScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             isError = passwordMismatch,
             supportingText = if (passwordMismatch) ({ Text("Passwords do not match") }) else null,
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
         )
         Spacer(Modifier.height(24.dp))
 

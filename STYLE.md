@@ -146,6 +146,21 @@ val response = functions
     .call(request)
 ```
 
+### Modifier argument
+
+At a composable call site, `modifier` is always the last argument, before any trailing lambda. Modifier chains often span several lines; keeping them last means a call always breaks at its end rather than partway through. A `modifier` chain is exempt from "Multi-line arguments": it stays inline.
+
+```kotlin
+Row(
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+) {
+    ...
+}
+```
+
 ## Expression-body functions
 
 When a function uses `=` to specify an expression body, place the body expression on a new line, indented under the function header. Do not write `=` and the body on the same line.
