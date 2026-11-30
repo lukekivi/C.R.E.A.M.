@@ -149,8 +149,8 @@ fun InstitutionsScreen(
 @Composable
 private fun LoadingState() {
     Box(
-        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize(),
     ) {
         CircularProgressIndicator()
     }
@@ -169,12 +169,12 @@ private fun EmptyState(
     onLinkInstitution: () -> Unit,
 ) {
     Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = "No linked institutions yet",
@@ -209,8 +209,8 @@ private fun InstitutionList(
     onDisconnect: (LinkedInstitution) -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 88.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
         institutions.forEach { institutionItem ->
             val institution = institutionItem.institution
@@ -246,6 +246,7 @@ private fun InstitutionHeader(
 ) {
     var isMenuOpen by remember { mutableStateOf(false) }
     Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
@@ -253,7 +254,6 @@ private fun InstitutionHeader(
                 top = 16.dp,
                 bottom = 4.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = institution.institutionName,
@@ -294,13 +294,13 @@ private fun AccountRow(
     account: AccountItem,
 ) {
     Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
                 horizontal = 16.dp,
                 vertical = 8.dp,
             ),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(

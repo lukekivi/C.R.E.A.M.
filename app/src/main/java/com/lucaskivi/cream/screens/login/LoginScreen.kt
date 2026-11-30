@@ -48,11 +48,11 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
 
     Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             "C.R.E.A.M.",
@@ -65,8 +65,8 @@ fun LoginScreen(
             onValueChange = { email = it },
             label = { Text("Email") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
         )
         Spacer(Modifier.height(12.dp))
 
@@ -76,8 +76,8 @@ fun LoginScreen(
             label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true
         )
         Spacer(Modifier.height(24.dp))
 

@@ -42,11 +42,11 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
+        verticalArrangement = Arrangement.Top,
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        verticalArrangement = Arrangement.Top,
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(48.dp))
         ProfileSection(user = uiState.currentUser)
@@ -102,11 +102,11 @@ private fun Avatar(
     initial: String,
 ) {
     Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(96.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = initial,
