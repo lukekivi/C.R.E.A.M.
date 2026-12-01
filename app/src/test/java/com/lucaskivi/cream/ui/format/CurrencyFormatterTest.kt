@@ -13,36 +13,27 @@ class CurrencyFormatterTest {
     inner class Format {
 
         @Test
-        fun `formats US dollars`() {
-            // Test
-            val formatted = formatter.format(1234.5, "USD", Locale.US)
-
-            // Verify
-            assertEquals("$1,234.50", formatted)
-        }
-
-        @Test
         fun `falls back to US dollars when the code is null`() {
             // Test
-            val formatted = formatter.format(1234.5, null, Locale.US)
+            val formatted = formatter.format(amount = 1234.5, isoCurrencyCode = null, locale = Locale.US)
 
             // Verify
             assertEquals("$1,234.50", formatted)
-        }
-
-        @Test
-        fun `uses the given currency`() {
-            // Test
-            val formatted = formatter.format(1234.5, "EUR", Locale.US)
-
-            // Verify
-            assertEquals("€1,234.50", formatted)
         }
 
         @Test
         fun `falls back to US dollars when the code isn't recognized`() {
             // Test
-            val formatted = formatter.format(1234.5, "NOT_A_CODE", Locale.US)
+            val formatted = formatter.format(amount = 1234.5, isoCurrencyCode = "NOT_A_CODE", locale = Locale.US)
+
+            // Verify
+            assertEquals("$1,234.50", formatted)
+        }
+
+        @Test
+        fun `formats US dollars`() {
+            // Test
+            val formatted = formatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = Locale.US)
 
             // Verify
             assertEquals("$1,234.50", formatted)
@@ -51,26 +42,17 @@ class CurrencyFormatterTest {
         @Test
         fun `keeps the sign of a negative amount`() {
             // Test
-            val formatted = formatter.format(-42.0, "USD", Locale.US)
+            val formatted = formatter.format(amount = -42.0, isoCurrencyCode = "USD", locale = Locale.US)
 
             // Verify
             assertEquals("-$42.00", formatted)
         }
 
         @Test
-        fun `uses the currency's own fraction digits`() {
-            // Test
-            val formatted = formatter.format(1234.0, "JPY", Locale.US)
-
-            // Verify
-            assertEquals("¥1,234", formatted)
-        }
-
-        @Test
         fun `lays the amount out for the locale`() {
             // Test
-            val formatted = formatter.format(1234.5, "EUR", Locale.GERMANY)
-            val normalized = formatted.replace('\u00A0', ' ')
+            val formatted = formatter.format(amount = 1234.5, isoCurrencyCode = "EUR", locale = Locale.GERMANY)
+            val normalized = formatted.replace(oldChar = '\u00A0', newChar = ' ')
 
             // Verify
             assertEquals("1.234,50 €", normalized)
@@ -79,10 +61,28 @@ class CurrencyFormatterTest {
         @Test
         fun `shows a placeholder when the amount is null`() {
             // Test
-            val formatted = formatter.format(null, "USD", Locale.US)
+            val formatted = formatter.format(amount = null, isoCurrencyCode = "USD", locale = Locale.US)
 
             // Verify
             assertEquals("—", formatted)
+        }
+
+        @Test
+        fun `uses the currency's own fraction digits`() {
+            // Test
+            val formatted = formatter.format(amount = 1234.0, isoCurrencyCode = "JPY", locale = Locale.US)
+
+            // Verify
+            assertEquals("¥1,234", formatted)
+        }
+
+        @Test
+        fun `uses the given currency`() {
+            // Test
+            val formatted = formatter.format(amount = 1234.5, isoCurrencyCode = "EUR", locale = Locale.US)
+
+            // Verify
+            assertEquals("€1,234.50", formatted)
         }
     }
 }

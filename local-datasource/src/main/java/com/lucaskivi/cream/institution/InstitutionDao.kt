@@ -16,11 +16,54 @@ import kotlinx.coroutines.flow.Flow
 interface InstitutionDao {
 
     /**
-     * Emits the full list of linked institutions, each paired with its financial accounts.
+     * Deletes every institution and, via cascade, all accounts and transactions. Stored
+     * transaction cursors go with their institution rows.
      */
-    @Transaction
-    @Query("SELECT * FROM linked_institution")
-    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithAccountsEntity>>
+    @Query("DELETE FROM linked_institution")
+    suspend fun deleteAllInstitutions()
+
+    /**
+     * Deletes the institution identified by [itemId] and, via cascade, all of its accounts and
+     * their transactions.
+     *
+     * @param itemId The institution to delete.
+     */
+    @Query("DELETE FROM linked_institution WHERE itemId = :itemId")
+    suspend fun deleteInstitution(
+        itemId: String,
+    )
+
+    /**
+     * Deletes every transaction whose ID appears in [transactionIds].
+     *
+     * @param transactionIds IDs of the transactions to delete.
+     */
+    @Query("DELETE FROM `transaction` WHERE transactionId IN (:transactionIds)")
+    suspend fun deleteTransactions(
+        transactionIds: List<String>,
+    )
+
+    /**
+     * Returns the stored transaction sync cursor for [itemId], or null if transactions have
+     * never been synced for that institution.
+     *
+     * @param itemId The institution whose cursor to retrieve.
+     */
+    @Query("SELECT transactionCursor FROM linked_institution WHERE itemId = :itemId")
+    suspend fun getTransactionCursor(
+        itemId: String,
+    ): String?
+
+    /**
+     * Inserts each institution that does not already exist. Existing rows — and crucially their
+     * [LinkedInstitutionEntity.transactionCursor] values — are left untouched.
+     *
+     * @param institutions Institutions to insert.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertInstitutionsIfAbsent(
+        institutions: List<LinkedInstitutionEntity>,
+    )
 
     /**
      * Emits the financial account with the given [accountId], or null if none exists.
@@ -33,6 +76,13 @@ interface InstitutionDao {
     ): Flow<FinancialAccountEntity?>
 
     /**
+     * Emits the full list of linked institutions, each paired with its financial accounts.
+     */
+    @Transaction
+    @Query("SELECT * FROM linked_institution")
+    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithAccountsEntity>>
+
+    /**
      * Emits all transactions for [accountId], ordered newest-first by date.
      *
      * @param accountId The account whose transactions to observe.
@@ -43,14 +93,17 @@ interface InstitutionDao {
     ): Flow<List<TransactionEntity>>
 
     /**
-     * Inserts each institution that does not already exist. Existing rows — and crucially their
-     * [LinkedInstitutionEntity.transactionCursor] values — are left untouched.
+     * Persists [cursor] as the transaction sync cursor for the institution identified by [itemId].
      *
-     * @param institutions Institutions to insert.
+     * @param itemId The institution whose cursor to update.
+     * @param cursor Opaque cursor string from the last successful sync.
      */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertInstitutionsIfAbsent(
-        institutions: List<LinkedInstitutionEntity>,
+    @Query(
+        "UPDATE linked_institution SET transactionCursor = :cursor WHERE itemId = :itemId"
+    )
+    suspend fun saveTransactionCursor(
+        itemId: String,
+        cursor: String,
     )
 
     /**
@@ -90,58 +143,5 @@ interface InstitutionDao {
     @Upsert
     suspend fun upsertTransactions(
         transactions: List<TransactionEntity>,
-    )
-
-    /**
-     * Returns the stored transaction sync cursor for [itemId], or null if transactions have
-     * never been synced for that institution.
-     *
-     * @param itemId The institution whose cursor to retrieve.
-     */
-    @Query("SELECT transactionCursor FROM linked_institution WHERE itemId = :itemId")
-    suspend fun getTransactionCursor(
-        itemId: String,
-    ): String?
-
-    /**
-     * Persists [cursor] as the transaction sync cursor for the institution identified by [itemId].
-     *
-     * @param itemId The institution whose cursor to update.
-     * @param cursor Opaque cursor string from the last successful sync.
-     */
-    @Query(
-        "UPDATE linked_institution SET transactionCursor = :cursor WHERE itemId = :itemId"
-    )
-    suspend fun saveTransactionCursor(
-        itemId: String,
-        cursor: String,
-    )
-
-    /**
-     * Deletes the institution identified by [itemId] and, via cascade, all of its accounts and
-     * their transactions.
-     *
-     * @param itemId The institution to delete.
-     */
-    @Query("DELETE FROM linked_institution WHERE itemId = :itemId")
-    suspend fun deleteInstitution(
-        itemId: String,
-    )
-
-    /**
-     * Deletes every institution and, via cascade, all accounts and transactions. Stored
-     * transaction cursors go with their institution rows.
-     */
-    @Query("DELETE FROM linked_institution")
-    suspend fun deleteAllInstitutions()
-
-    /**
-     * Deletes every transaction whose ID appears in [transactionIds].
-     *
-     * @param transactionIds IDs of the transactions to delete.
-     */
-    @Query("DELETE FROM `transaction` WHERE transactionId IN (:transactionIds)")
-    suspend fun deleteTransactions(
-        transactionIds: List<String>,
     )
 }

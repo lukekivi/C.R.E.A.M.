@@ -43,16 +43,6 @@ class InstitutionsViewModel(
 ) : ViewModel() {
 
     /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(InstitutionsUiState())
-
-    /**
-     * Observable UI state of the Institutions screen.
-     */
-    val uiState: StateFlow<InstitutionsUiState> = mutableUiState.asStateFlow()
-
-    /**
      * Backing channel for [events].
      */
     private val eventChannel = Channel<InstitutionsEvent>(Channel.BUFFERED)
@@ -62,11 +52,113 @@ class InstitutionsViewModel(
      */
     val events: Flow<InstitutionsEvent> = eventChannel.receiveAsFlow()
 
+    /**
+     * Mutable backing flow for [uiState].
+     */
+    private val mutableUiState = MutableStateFlow(InstitutionsUiState())
+
+    /**
+     * Observable UI state of the Institutions screen.
+     */
+    val uiState: StateFlow<InstitutionsUiState> = mutableUiState.asStateFlow()
+
     init {
         institutionRepository
             .observeInstitutionsWithAccounts()
             .onEach(::handleInstitutions)
             .launchIn(viewModelScope)
+    }
+
+    /**
+     * Links the institution the user picked in the link flow, ending linking either way and
+     * showing an error dialog if it fails.
+     *
+     * @param result The successful outcome of the link flow.
+     */
+    private fun completeLink(
+        result: InstitutionLinkResult.Success,
+    ) {
+        viewModelScope.launch {
+            institutionRepository
+                .linkInstitution(
+                    publicToken = result.publicToken,
+                    institutionId = result.institutionId,
+                    institutionName = result.institutionName,
+                )
+                .onSuccess { stopLinking(errorMessage = null) }
+                .onFailure { _ -> stopLinking(LINK_FAILED_MESSAGE) }
+        }
+    }
+
+    /**
+     * Disconnects the institution awaiting confirmation, showing an error dialog if that fails.
+     */
+    fun confirmDisconnect() {
+        val confirmDisconnect = uiState.value.dialog as? InstitutionsDialogData.ConfirmDisconnect
+        val institution = confirmDisconnect?.institution
+        dismissDialog()
+        if (institution != null) {
+            viewModelScope.launch {
+                institutionRepository
+                    .disconnectInstitution(institution.itemId)
+                    .onFailure { _ -> handleDisconnectFailure(institution) }
+            }
+        }
+    }
+
+    /**
+     * Closes the dialog currently shown, without acting on it.
+     */
+    fun dismissDialog() =
+        mutableUiState.update {
+            it.copy(
+                dialog = null,
+            )
+        }
+
+    /**
+     * Shows an error dialog saying [institution] couldn't be disconnected.
+     *
+     * @param institution The institution that failed to disconnect.
+     */
+    private fun handleDisconnectFailure(
+        institution: LinkedInstitution,
+    ) {
+        val message = uiTransformer.toDisconnectFailedMessage(institution)
+        val dialog = InstitutionsDialogData.Error(message)
+        mutableUiState.update {
+            it.copy(
+                dialog = dialog,
+            )
+        }
+    }
+
+    /**
+     * Shows [institutions] as the screen's content.
+     *
+     * @param institutions Every linked institution with its accounts.
+     */
+    private fun handleInstitutions(
+        institutions: List<LinkedInstitutionWithAccounts>,
+    ) {
+        val content = uiTransformer.toContent(institutions)
+        mutableUiState.update {
+            it.copy(
+                content = content,
+            )
+        }
+    }
+
+    /**
+     * Tells the screen to open the link flow with [linkToken].
+     *
+     * @param linkToken Link token the link flow runs with.
+     */
+    private suspend fun handleLinkToken(
+        linkToken: String,
+    ) {
+        val event = InstitutionsEvent.OpenLink(linkToken)
+        eventChannel.send(event)
     }
 
     /**
@@ -147,60 +239,6 @@ class InstitutionsViewModel(
     }
 
     /**
-     * Disconnects the institution awaiting confirmation, showing an error dialog if that fails.
-     */
-    fun confirmDisconnect() {
-        val confirmDisconnect = uiState.value.dialog as? InstitutionsDialogData.ConfirmDisconnect
-        val institution = confirmDisconnect?.institution
-        dismissDialog()
-        if (institution != null) {
-            viewModelScope.launch {
-                institutionRepository
-                    .disconnectInstitution(institution.itemId)
-                    .onFailure { _ -> handleDisconnectFailure(institution) }
-            }
-        }
-    }
-
-    /**
-     * Closes the dialog currently shown, without acting on it.
-     */
-    fun dismissDialog() =
-        mutableUiState.update {
-            it.copy(
-                dialog = null,
-            )
-        }
-
-    /**
-     * Shows [institutions] as the screen's content.
-     *
-     * @param institutions Every linked institution with its accounts.
-     */
-    private fun handleInstitutions(
-        institutions: List<LinkedInstitutionWithAccounts>,
-    ) {
-        val content = uiTransformer.toContent(institutions)
-        mutableUiState.update {
-            it.copy(
-                content = content,
-            )
-        }
-    }
-
-    /**
-     * Tells the screen to open the link flow with [linkToken].
-     *
-     * @param linkToken Link token the link flow runs with.
-     */
-    private suspend fun handleLinkToken(
-        linkToken: String,
-    ) {
-        val event = InstitutionsEvent.OpenLink(linkToken)
-        eventChannel.send(event)
-    }
-
-    /**
      * Ends linking, showing [errorMessage] in an error dialog if present.
      *
      * @param errorMessage Why linking failed, or null if it didn't.
@@ -215,44 +253,6 @@ class InstitutionsViewModel(
                 dialog = dialog,
             )
         }
-
-    /**
-     * Shows an error dialog saying [institution] couldn't be disconnected.
-     *
-     * @param institution The institution that failed to disconnect.
-     */
-    private fun handleDisconnectFailure(
-        institution: LinkedInstitution,
-    ) {
-        val message = uiTransformer.toDisconnectFailedMessage(institution)
-        val dialog = InstitutionsDialogData.Error(message)
-        mutableUiState.update {
-            it.copy(
-                dialog = dialog,
-            )
-        }
-    }
-
-    /**
-     * Links the institution the user picked in the link flow, ending linking either way and
-     * showing an error dialog if it fails.
-     *
-     * @param result The successful outcome of the link flow.
-     */
-    private fun completeLink(
-        result: InstitutionLinkResult.Success,
-    ) {
-        viewModelScope.launch {
-            institutionRepository
-                .linkInstitution(
-                    publicToken = result.publicToken,
-                    institutionId = result.institutionId,
-                    institutionName = result.institutionName,
-                )
-                .onSuccess { stopLinking(errorMessage = null) }
-                .onFailure { _ -> stopLinking(LINK_FAILED_MESSAGE) }
-        }
-    }
 
     /**
      * Syncs every linked institution's transactions in parallel.
@@ -279,11 +279,6 @@ class InstitutionsViewModel(
 
     companion object {
         /**
-         * Message shown when a link token can't be fetched.
-         */
-        private const val START_LINK_FAILED_MESSAGE = "Couldn't start linking. Please try again."
-
-        /**
          * Message shown when the picked institution can't be linked.
          */
         private const val LINK_FAILED_MESSAGE = "Couldn't link the institution. Please try again."
@@ -292,6 +287,11 @@ class InstitutionsViewModel(
          * Message shown when refreshing the institutions fails.
          */
         private const val REFRESH_FAILED_MESSAGE = "Couldn't refresh your institutions."
+
+        /**
+         * Message shown when a link token can't be fetched.
+         */
+        private const val START_LINK_FAILED_MESSAGE = "Couldn't start linking. Please try again."
 
         /**
          * Message shown when syncing any institution's transactions fails.
@@ -326,16 +326,16 @@ class InstitutionsViewModel(
  * UI state for the Institutions screen.
  *
  * @property content What the screen's body shows.
- * @property isRefreshing Whether a pull to refresh is in progress.
- * @property isLinkEnabled Whether the user can start linking a new institution; false while one
- * is being linked.
  * @property dialog Dialog shown over the screen, or null if none.
+ * @property isLinkEnabled Whether the user can start linking a new institution; false while one
+ *   is being linked.
+ * @property isRefreshing Whether a pull to refresh is in progress.
  */
 data class InstitutionsUiState(
     val content: InstitutionsContentData = InstitutionsContentData.Loading,
-    val isRefreshing: Boolean = false,
-    val isLinkEnabled: Boolean = true,
     val dialog: InstitutionsDialogData? = null,
+    val isLinkEnabled: Boolean = true,
+    val isRefreshing: Boolean = false,
 )
 
 /**

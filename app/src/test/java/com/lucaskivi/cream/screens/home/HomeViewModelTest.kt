@@ -26,11 +26,11 @@ class HomeViewModelTest {
 
     private val authRepository: AuthRepository = mockk()
     private val institutionRepository: InstitutionRepository = mockk()
-    private val uiTransformer: HomeUiTransformer = mockk()
     private val profile = ProfileSectionData(
         initial = "?",
         name = "there",
     )
+    private val uiTransformer: HomeUiTransformer = mockk()
     private lateinit var viewModel: HomeViewModel
 
     @BeforeEach

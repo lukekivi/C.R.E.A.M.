@@ -18,6 +18,45 @@ class InstitutionLinkLauncherTest {
     inner class ToInstitutionLinkResult {
 
         @Test
+        fun `falls back to the error message when the display message is blank`() {
+            // Setup
+            val linkResult = linkExit(errorMessage = "internal failure", displayMessage = "  ")
+            val expected = InstitutionLinkResult.Error("internal failure")
+
+            // Test
+            val result = linkResult.toInstitutionLinkResult()
+
+            // Verify
+            assertEquals(expected, result)
+        }
+
+        @Test
+        fun `falls back to the error message when the display message is null`() {
+            // Setup
+            val linkResult = linkExit(errorMessage = "internal failure", displayMessage = null)
+            val expected = InstitutionLinkResult.Error("internal failure")
+
+            // Test
+            val result = linkResult.toInstitutionLinkResult()
+
+            // Verify
+            assertEquals(expected, result)
+        }
+
+        @Test
+        fun `falls back to the generic message when both messages are blank`() {
+            // Setup
+            val linkResult = linkExit(errorMessage = "  ", displayMessage = null)
+            val expected = InstitutionLinkResult.Error(InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE)
+
+            // Test
+            val result = linkResult.toInstitutionLinkResult()
+
+            // Verify
+            assertEquals(expected, result)
+        }
+
+        @Test
         fun `maps a success with an institution to Success`() {
             // Setup
             val institution: LinkInstitution = mockk {
@@ -26,9 +65,9 @@ class InstitutionLinkLauncherTest {
             }
             val linkResult = linkSuccess(institution)
             val expected = InstitutionLinkResult.Success(
-                publicToken = "public-sandbox-123",
                 institutionId = "ins_3",
                 institutionName = "Chase",
+                publicToken = "public-sandbox-123",
             )
 
             // Test
@@ -77,57 +116,6 @@ class InstitutionLinkLauncherTest {
             // Verify
             assertEquals(expected, result)
         }
-
-        @Test
-        fun `falls back to the error message when the display message is null`() {
-            // Setup
-            val linkResult = linkExit(errorMessage = "internal failure", displayMessage = null)
-            val expected = InstitutionLinkResult.Error("internal failure")
-
-            // Test
-            val result = linkResult.toInstitutionLinkResult()
-
-            // Verify
-            assertEquals(expected, result)
-        }
-
-        @Test
-        fun `falls back to the error message when the display message is blank`() {
-            // Setup
-            val linkResult = linkExit(errorMessage = "internal failure", displayMessage = "  ")
-            val expected = InstitutionLinkResult.Error("internal failure")
-
-            // Test
-            val result = linkResult.toInstitutionLinkResult()
-
-            // Verify
-            assertEquals(expected, result)
-        }
-
-        @Test
-        fun `falls back to the generic message when both messages are blank`() {
-            // Setup
-            val linkResult = linkExit(errorMessage = "  ", displayMessage = null)
-            val expected = InstitutionLinkResult.Error(InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE)
-
-            // Test
-            val result = linkResult.toInstitutionLinkResult()
-
-            // Verify
-            assertEquals(expected, result)
-        }
-    }
-
-    private fun linkSuccess(
-        institution: LinkInstitution?,
-    ): LinkSuccess {
-        val metadata: LinkSuccessMetadata = mockk {
-            every { this@mockk.institution } returns institution
-        }
-        return mockk {
-            every { publicToken } returns "public-sandbox-123"
-            every { this@mockk.metadata } returns metadata
-        }
     }
 
     private fun linkExit(
@@ -140,6 +128,18 @@ class InstitutionLinkLauncherTest {
         }
         return mockk {
             every { this@mockk.error } returns error
+        }
+    }
+
+    private fun linkSuccess(
+        institution: LinkInstitution?,
+    ): LinkSuccess {
+        val metadata: LinkSuccessMetadata = mockk {
+            every { this@mockk.institution } returns institution
+        }
+        return mockk {
+            every { publicToken } returns "public-sandbox-123"
+            every { this@mockk.metadata } returns metadata
         }
     }
 }

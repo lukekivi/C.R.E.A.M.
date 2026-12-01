@@ -86,12 +86,12 @@ sealed interface MainUiState {
     data object Loading : MainUiState
 
     /**
-     * No user is signed in.
-     */
-    data object SignedOut : MainUiState
-
-    /**
      * A user is signed in.
      */
     data object SignedIn : MainUiState
+
+    /**
+     * No user is signed in.
+     */
+    data object SignedOut : MainUiState
 }

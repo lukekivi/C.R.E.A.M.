@@ -64,22 +64,22 @@ sealed interface AccountDetailListItem {
     }
 
     /**
+     * The header above one date's transactions.
+     *
+     * @property date The date, formatted for display.
+     * @property key Stable identifier of the date.
+     */
+    data class DateHeader(
+        val date: String,
+        override val key: String,
+    ) : AccountDetailListItem
+
+    /**
      * Stands in for the transactions when the account has none.
      */
     data object NoTransactions : AccountDetailListItem {
         override val key: String = "no-transactions"
     }
-
-    /**
-     * The header above one date's transactions.
-     *
-     * @property key Stable identifier of the date.
-     * @property date The date, formatted for display.
-     */
-    data class DateHeader(
-        override val key: String,
-        val date: String,
-    ) : AccountDetailListItem
 
     /**
      * One transaction.
@@ -132,14 +132,14 @@ private fun BalanceHeader(
 /**
  * What a [BalanceHeader] shows.
  *
- * @property name Account name (e.g. "Total Checking").
- * @property details Masked number and type (e.g. "•••• 1234 · Depository").
  * @property balance Current balance in the account's currency, or "—" if unknown.
+ * @property details Masked number and type (e.g. "•••• 1234 · Depository").
+ * @property name Account name (e.g. "Total Checking").
  */
 data class BalanceHeaderData(
-    val name: String,
-    val details: String,
     val balance: String,
+    val details: String,
+    val name: String,
 )
 
 /**
@@ -226,16 +226,16 @@ private fun TransactionItem(
 /**
  * What a [TransactionItem] shows.
  *
- * @property transactionId Stable identifier of the transaction.
- * @property name Merchant name, or the transaction's name when the merchant is unknown.
  * @property amount Amount signed from the account holder's view (e.g. "-$4.50" or "+$20.00").
  * @property isInflow Whether the transaction brings money into the account.
  * @property isPending Whether the transaction hasn't posted yet.
+ * @property name Merchant name, or the transaction's name when the merchant is unknown.
+ * @property transactionId Stable identifier of the transaction.
  */
 data class TransactionItemData(
-    val transactionId: String,
-    val name: String,
     val amount: String,
     val isInflow: Boolean,
     val isPending: Boolean,
+    val name: String,
+    val transactionId: String,
 )

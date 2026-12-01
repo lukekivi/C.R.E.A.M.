@@ -35,28 +35,28 @@ import java.time.LocalDate
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountDetailViewModelTest {
 
-    private val institutionRepository: InstitutionRepository = mockk()
-    private val uiTransformer: AccountDetailUiTransformer = mockk()
     private val account = FinancialAccount(
         accountId = ACCOUNT_ID,
-        itemId = ITEM_ID,
-        displayName = "Total Checking",
-        mask = "1234",
-        type = FinancialAccountType.DEPOSITORY,
-        subtype = "checking",
-        balanceCurrent = 100.0,
         balanceAvailable = 90.0,
+        balanceCurrent = 100.0,
+        displayName = "Total Checking",
         isoCurrencyCode = "USD",
+        itemId = ITEM_ID,
+        mask = "1234",
+        subtype = "checking",
+        type = FinancialAccountType.DEPOSITORY,
     )
     private val accountFlow = MutableStateFlow<FinancialAccount?>(account)
-    private val transactionsFlow = MutableStateFlow<List<Transaction>>(emptyList())
+    private val institutionRepository: InstitutionRepository = mockk()
     private val loadedEmpty = loaded("empty")
+    private val transactionsFlow = MutableStateFlow<List<Transaction>>(emptyList())
+    private val uiTransformer: AccountDetailUiTransformer = mockk()
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { uiTransformer.toTitle(account) } returns "Total Checking"
-        every { uiTransformer.toLoaded(account, emptyList()) } returns loadedEmpty
+        every { uiTransformer.toLoaded(account = account, transactions = emptyList()) } returns loadedEmpty
     }
 
     @AfterEach
@@ -66,44 +66,37 @@ class AccountDetailViewModelTest {
     }
 
     @Nested
-    inner class Init {
+    inner class DismissError {
 
         @Test
-        fun `shows the account and its transactions as transformed`() {
+        fun `closes the error dialog`() {
             // Setup
-            val transactions = listOf(transaction("t1"), transaction("t2"))
-            transactionsFlow.value = transactions
             stubObservers()
-            val expected = loaded("two transactions")
-            every { uiTransformer.toLoaded(account, transactions) } returns expected
+            coEvery {
+                institutionRepository.refreshInstitutions()
+            } returns NetworkResult.Failure(RuntimeException("network"))
+            val viewModel = createViewModel()
+            viewModel.refresh()
+            val errorBeforeDismiss = viewModel.uiState.value.errorMessage
 
             // Test
-            val viewModel = createViewModel()
+            viewModel.dismissError()
 
             // Verify
-            assertEquals("Total Checking", viewModel.uiState.value.title)
-            assertEquals(expected, viewModel.uiState.value.content)
-            verify {
+            assertEquals("Couldn't refresh your balance.", errorBeforeDismiss)
+            assertNull(viewModel.uiState.value.errorMessage)
+            coVerify {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, transactions)
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
+                institutionRepository.refreshInstitutions()
             }
         }
+    }
 
-        @Test
-        fun `stays loading until the account emits`() {
-            // Setup
-            every { institutionRepository.observeAccount(ACCOUNT_ID) } returns MutableSharedFlow()
-            every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
-
-            // Test
-            val viewModel = createViewModel()
-
-            // Verify
-            assertEquals(AccountDetailContentData.Loading, viewModel.uiState.value.content)
-            verifyObservers()
-        }
+    @Nested
+    inner class Init {
 
         @Test
         fun `shows an error when the account stops existing`() {
@@ -121,7 +114,30 @@ class AccountDetailViewModelTest {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
+            }
+        }
+
+        @Test
+        fun `shows the account and its transactions as transformed`() {
+            // Setup
+            val transactions = listOf(transaction("t1"), transaction("t2"))
+            transactionsFlow.value = transactions
+            stubObservers()
+            val expected = loaded("two transactions")
+            every { uiTransformer.toLoaded(account = account, transactions = transactions) } returns expected
+
+            // Test
+            val viewModel = createViewModel()
+
+            // Verify
+            assertEquals("Total Checking", viewModel.uiState.value.title)
+            assertEquals(expected, viewModel.uiState.value.content)
+            verify {
+                institutionRepository.observeAccount(ACCOUNT_ID)
+                institutionRepository.observeTransactions(ACCOUNT_ID)
+                uiTransformer.toTitle(account)
+                uiTransformer.toLoaded(account = account, transactions = transactions)
             }
         }
 
@@ -131,7 +147,7 @@ class AccountDetailViewModelTest {
             stubObservers()
             val arrived = listOf(transaction("t1"))
             val expected = loaded("one transaction")
-            every { uiTransformer.toLoaded(account, arrived) } returns expected
+            every { uiTransformer.toLoaded(account = account, transactions = arrived) } returns expected
             val viewModel = createViewModel()
 
             // Test
@@ -143,15 +159,48 @@ class AccountDetailViewModelTest {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, arrived)
+                uiTransformer.toLoaded(account = account, transactions = arrived)
             }
+        }
+
+        @Test
+        fun `stays loading until the account emits`() {
+            // Setup
+            every { institutionRepository.observeAccount(ACCOUNT_ID) } returns MutableSharedFlow()
+            every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
+
+            // Test
+            val viewModel = createViewModel()
+
+            // Verify
+            assertEquals(AccountDetailContentData.Loading, viewModel.uiState.value.content)
+            verifyObservers()
         }
     }
 
     @Nested
     inner class Refresh {
+
+        @Test
+        fun `does nothing before the account loads`() {
+            // Setup
+            every { institutionRepository.observeAccount(ACCOUNT_ID) } returns MutableSharedFlow()
+            every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
+            val viewModel = createViewModel()
+
+            // Test
+            viewModel.refresh()
+
+            // Verify
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            verifyObservers()
+            coVerify(exactly = 0) {
+                institutionRepository.refreshInstitutions()
+                institutionRepository.syncTransactions(any())
+            }
+        }
 
         @Test
         fun `refreshes the balance, then syncs the account's institution`() {
@@ -171,7 +220,34 @@ class AccountDetailViewModelTest {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
+                institutionRepository.refreshInstitutions()
+                institutionRepository.syncTransactions(ITEM_ID)
+            }
+        }
+
+        @Test
+        fun `shows an error and keeps the account when the sync fails`() {
+            // Setup
+            stubObservers()
+            coEvery { institutionRepository.refreshInstitutions() } returns NetworkResult.Success(Unit)
+            coEvery {
+                institutionRepository.syncTransactions(ITEM_ID)
+            } returns NetworkResult.Failure(RuntimeException("sync error"))
+            val viewModel = createViewModel()
+
+            // Test
+            viewModel.refresh()
+
+            // Verify
+            assertEquals("Couldn't sync transactions.", viewModel.uiState.value.errorMessage)
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            assertEquals(loadedEmpty, viewModel.uiState.value.content)
+            coVerify {
+                institutionRepository.observeAccount(ACCOUNT_ID)
+                institutionRepository.observeTransactions(ACCOUNT_ID)
+                uiTransformer.toTitle(account)
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
                 institutionRepository.refreshInstitutions()
                 institutionRepository.syncTransactions(ITEM_ID)
             }
@@ -199,7 +275,7 @@ class AccountDetailViewModelTest {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
                 institutionRepository.refreshInstitutions()
                 institutionRepository.syncTransactions(ITEM_ID)
             }
@@ -225,98 +301,10 @@ class AccountDetailViewModelTest {
                 institutionRepository.observeAccount(ACCOUNT_ID)
                 institutionRepository.observeTransactions(ACCOUNT_ID)
                 uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
+                uiTransformer.toLoaded(account = account, transactions = emptyList())
                 institutionRepository.refreshInstitutions()
             }
             coVerify(exactly = 0) { institutionRepository.syncTransactions(any()) }
-        }
-
-        @Test
-        fun `shows an error and keeps the account when the sync fails`() {
-            // Setup
-            stubObservers()
-            coEvery { institutionRepository.refreshInstitutions() } returns NetworkResult.Success(Unit)
-            coEvery {
-                institutionRepository.syncTransactions(ITEM_ID)
-            } returns NetworkResult.Failure(RuntimeException("sync error"))
-            val viewModel = createViewModel()
-
-            // Test
-            viewModel.refresh()
-
-            // Verify
-            assertEquals("Couldn't sync transactions.", viewModel.uiState.value.errorMessage)
-            assertFalse(viewModel.uiState.value.isRefreshing)
-            assertEquals(loadedEmpty, viewModel.uiState.value.content)
-            coVerify {
-                institutionRepository.observeAccount(ACCOUNT_ID)
-                institutionRepository.observeTransactions(ACCOUNT_ID)
-                uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
-                institutionRepository.refreshInstitutions()
-                institutionRepository.syncTransactions(ITEM_ID)
-            }
-        }
-
-        @Test
-        fun `does nothing before the account loads`() {
-            // Setup
-            every { institutionRepository.observeAccount(ACCOUNT_ID) } returns MutableSharedFlow()
-            every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
-            val viewModel = createViewModel()
-
-            // Test
-            viewModel.refresh()
-
-            // Verify
-            assertFalse(viewModel.uiState.value.isRefreshing)
-            verifyObservers()
-            coVerify(exactly = 0) {
-                institutionRepository.refreshInstitutions()
-                institutionRepository.syncTransactions(any())
-            }
-        }
-    }
-
-    @Nested
-    inner class DismissError {
-
-        @Test
-        fun `closes the error dialog`() {
-            // Setup
-            stubObservers()
-            coEvery {
-                institutionRepository.refreshInstitutions()
-            } returns NetworkResult.Failure(RuntimeException("network"))
-            val viewModel = createViewModel()
-            viewModel.refresh()
-            val errorBeforeDismiss = viewModel.uiState.value.errorMessage
-
-            // Test
-            viewModel.dismissError()
-
-            // Verify
-            assertEquals("Couldn't refresh your balance.", errorBeforeDismiss)
-            assertNull(viewModel.uiState.value.errorMessage)
-            coVerify {
-                institutionRepository.observeAccount(ACCOUNT_ID)
-                institutionRepository.observeTransactions(ACCOUNT_ID)
-                uiTransformer.toTitle(account)
-                uiTransformer.toLoaded(account, emptyList())
-                institutionRepository.refreshInstitutions()
-            }
-        }
-    }
-
-    private fun stubObservers() {
-        every { institutionRepository.observeAccount(ACCOUNT_ID) } returns accountFlow
-        every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
-    }
-
-    private fun verifyObservers() {
-        verify {
-            institutionRepository.observeAccount(ACCOUNT_ID)
-            institutionRepository.observeTransactions(ACCOUNT_ID)
         }
     }
 
@@ -327,21 +315,6 @@ class AccountDetailViewModelTest {
             uiTransformer = uiTransformer,
         )
 
-    private fun transaction(
-        transactionId: String,
-    ): Transaction =
-        Transaction(
-            transactionId = transactionId,
-            accountId = ACCOUNT_ID,
-            amount = 12.5,
-            isoCurrencyCode = "USD",
-            date = LocalDate.of(2026, 11, 9),
-            name = "COFFEE SHOP 123",
-            merchantName = "Coffee Shop",
-            pending = false,
-            category = null,
-        )
-
     private fun loaded(
         balance: String,
     ): AccountDetailContentData.Loaded =
@@ -349,13 +322,40 @@ class AccountDetailViewModelTest {
             items = listOf(
                 AccountDetailListItem.Balance(
                     BalanceHeaderData(
-                        name = "Total Checking",
-                        details = "•••• 1234 · Depository",
                         balance = balance,
+                        details = "•••• 1234 · Depository",
+                        name = "Total Checking",
                     ),
                 ),
             ),
         )
+
+    private fun stubObservers() {
+        every { institutionRepository.observeAccount(ACCOUNT_ID) } returns accountFlow
+        every { institutionRepository.observeTransactions(ACCOUNT_ID) } returns transactionsFlow
+    }
+
+    private fun transaction(
+        transactionId: String,
+    ): Transaction =
+        Transaction(
+            accountId = ACCOUNT_ID,
+            amount = 12.5,
+            category = null,
+            date = LocalDate.of(2026, 11, 9),
+            isoCurrencyCode = "USD",
+            merchantName = "Coffee Shop",
+            name = "COFFEE SHOP 123",
+            pending = false,
+            transactionId = transactionId,
+        )
+
+    private fun verifyObservers() {
+        verify {
+            institutionRepository.observeAccount(ACCOUNT_ID)
+            institutionRepository.observeTransactions(ACCOUNT_ID)
+        }
+    }
 
     private companion object {
         const val ACCOUNT_ID = "acc1"

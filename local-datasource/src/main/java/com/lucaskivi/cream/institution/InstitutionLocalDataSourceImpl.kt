@@ -21,10 +21,26 @@ class InstitutionLocalDataSourceImpl internal constructor(
     private val transformer: InstitutionEntityTransformer,
 ) : InstitutionLocalDataSource {
 
-    override fun observeInstitutionsWithAccounts(): Flow<List<LinkedInstitutionWithAccounts>> =
-        dao
-            .observeInstitutionsWithAccounts()
-            .map { list -> list.map { transformer.toLinkedInstitutionWithAccounts(it) } }
+    override suspend fun deleteAllInstitutions() {
+        dao.deleteAllInstitutions()
+    }
+
+    override suspend fun deleteInstitution(
+        itemId: String,
+    ) {
+        dao.deleteInstitution(itemId)
+    }
+
+    override suspend fun deleteTransactions(
+        transactionIds: List<String>,
+    ) {
+        dao.deleteTransactions(transactionIds)
+    }
+
+    override suspend fun getTransactionCursor(
+        itemId: String,
+    ): String? =
+        dao.getTransactionCursor(itemId)
 
     override fun observeAccount(
         accountId: String,
@@ -33,12 +49,33 @@ class InstitutionLocalDataSourceImpl internal constructor(
             .observeAccount(accountId)
             .map { it?.let(transformer::toFinancialAccount) }
 
+    override fun observeInstitutionsWithAccounts(): Flow<List<LinkedInstitutionWithAccounts>> =
+        dao
+            .observeInstitutionsWithAccounts()
+            .map { list -> list.map { transformer.toLinkedInstitutionWithAccounts(it) } }
+
     override fun observeTransactions(
         accountId: String,
     ): Flow<List<Transaction>> =
         dao
             .observeTransactions(accountId)
             .map { list -> list.map { transformer.toTransaction(it) } }
+
+    override suspend fun saveTransactionCursor(
+        itemId: String,
+        cursor: String,
+    ) {
+        dao.saveTransactionCursor(
+            itemId = itemId,
+            cursor = cursor,
+        )
+    }
+
+    override suspend fun upsertAccounts(
+        accounts: List<FinancialAccount>,
+    ) {
+        dao.upsertAccounts(accounts.map { transformer.toFinancialAccountEntity(it) })
+    }
 
     override suspend fun upsertInstitutions(
         institutions: List<LinkedInstitution>,
@@ -53,46 +90,9 @@ class InstitutionLocalDataSourceImpl internal constructor(
         }
     }
 
-    override suspend fun upsertAccounts(
-        accounts: List<FinancialAccount>,
-    ) {
-        dao.upsertAccounts(accounts.map { transformer.toFinancialAccountEntity(it) })
-    }
-
     override suspend fun upsertTransactions(
         transactions: List<Transaction>,
     ) {
         dao.upsertTransactions(transactions.map { transformer.toTransactionEntity(it) })
-    }
-
-    override suspend fun deleteInstitution(
-        itemId: String,
-    ) {
-        dao.deleteInstitution(itemId)
-    }
-
-    override suspend fun deleteAllInstitutions() {
-        dao.deleteAllInstitutions()
-    }
-
-    override suspend fun deleteTransactions(
-        transactionIds: List<String>,
-    ) {
-        dao.deleteTransactions(transactionIds)
-    }
-
-    override suspend fun getTransactionCursor(
-        itemId: String,
-    ): String? =
-        dao.getTransactionCursor(itemId)
-
-    override suspend fun saveTransactionCursor(
-        itemId: String,
-        cursor: String,
-    ) {
-        dao.saveTransactionCursor(
-            itemId,
-            cursor,
-        )
     }
 }

@@ -14,13 +14,12 @@ class HomeUiTransformerTest {
     inner class ToProfileSectionData {
 
         @Test
-        fun `uses the display name`() {
+        fun `falls back to placeholders without a user`() {
             // Setup
-            val user = User("uid", "jane@example.com", "jane")
-            val expected = ProfileSectionData("J", "jane")
+            val expected = ProfileSectionData(initial = "?", name = "there")
 
             // Test
-            val result = transformer.toProfileSectionData(user)
+            val result = transformer.toProfileSectionData(null)
 
             // Verify
             assertEquals(expected, result)
@@ -29,8 +28,8 @@ class HomeUiTransformerTest {
         @Test
         fun `falls back to the email without a display name`() {
             // Setup
-            val user = User("uid", "jane@example.com", null)
-            val expected = ProfileSectionData("J", "jane@example.com")
+            val user = User(displayName = null, email = "jane@example.com", uid = "uid")
+            val expected = ProfileSectionData(initial = "J", name = "jane@example.com")
 
             // Test
             val result = transformer.toProfileSectionData(user)
@@ -40,12 +39,13 @@ class HomeUiTransformerTest {
         }
 
         @Test
-        fun `falls back to placeholders without a user`() {
+        fun `uses the display name`() {
             // Setup
-            val expected = ProfileSectionData("?", "there")
+            val user = User(displayName = "jane", email = "jane@example.com", uid = "uid")
+            val expected = ProfileSectionData(initial = "J", name = "jane")
 
             // Test
-            val result = transformer.toProfileSectionData(null)
+            val result = transformer.toProfileSectionData(user)
 
             // Verify
             assertEquals(expected, result)

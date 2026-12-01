@@ -12,26 +12,14 @@ import kotlinx.coroutines.flow.Flow
  */
 interface AuthDataSource {
     /**
-     * The currently signed-in [User], or null if no session is active.
-     */
-    val currentUser: User?
-
-    /**
      * Emits the signed-in [User] whenever auth state changes, or null when signed out.
      */
     val authStateFlow: Flow<User?>
 
     /**
-     * Signs in with [email] and [password].
-     *
-     * @param email Email address of an existing account.
-     * @param password Password for that account.
-     * @return [NetworkResult.Success] with the signed-in [User], or [NetworkResult.Failure] on any error.
+     * The currently signed-in [User], or null if no session is active.
      */
-    suspend fun signInWithEmail(
-        email: String,
-        password: String,
-    ): NetworkResult<User>
+    val currentUser: User?
 
     /**
      * Creates a new account with [email] and [password].
@@ -41,6 +29,18 @@ interface AuthDataSource {
      * @return [NetworkResult.Success] with the new [User], or [NetworkResult.Failure] on any error.
      */
     suspend fun createUserWithEmail(
+        email: String,
+        password: String,
+    ): NetworkResult<User>
+
+    /**
+     * Signs in with [email] and [password].
+     *
+     * @param email Email address of an existing account.
+     * @param password Password for that account.
+     * @return [NetworkResult.Success] with the signed-in [User], or [NetworkResult.Failure] on any error.
+     */
+    suspend fun signInWithEmail(
         email: String,
         password: String,
     ): NetworkResult<User>

@@ -19,14 +19,45 @@ import java.time.LocalDate
 internal class InstitutionTransformer {
 
     /**
-     * Extracts the link token from a create-link-token response.
+     * Converts one raw account entry into an [FinancialAccount].
      *
-     * @param response Response payload of the create-link-token request.
+     * @param raw A single entry of an institution's `accounts` array.
+     * @param itemId Identifier of the institution that owns this account.
      */
-    fun toLinkToken(
-        response: Map<String, Any?>,
-    ): String =
-        response["linkToken"] as String
+    fun toFinancialAccount(
+        raw: Map<String, Any?>,
+        itemId: String,
+    ): FinancialAccount {
+        val balance = raw["balance"].asMap()
+        return FinancialAccount(
+            accountId = raw["accountId"] as String,
+            balanceAvailable = (balance["available"] as? Number)?.toDouble(),
+            balanceCurrent = (balance["current"] as? Number)?.toDouble(),
+            displayName = raw["name"] as String,
+            isoCurrencyCode = balance["isoCurrencyCode"] as? String,
+            itemId = itemId,
+            mask = raw["mask"] as? String,
+            subtype = raw["subtype"] as? String,
+            type = toFinancialAccountType(raw["type"] as? String),
+        )
+    }
+
+    /**
+     * Maps a raw account-type string to [FinancialAccountType], case-insensitively. Unrecognised or
+     * missing values map to [FinancialAccountType.OTHER].
+     *
+     * @param raw FinancialAccount type string (e.g. "depository", "credit"), or null if absent.
+     */
+    fun toFinancialAccountType(
+        raw: String?,
+    ): FinancialAccountType =
+        when (raw?.lowercase()) {
+            "credit" -> FinancialAccountType.CREDIT
+            "depository" -> FinancialAccountType.DEPOSITORY
+            "investment" -> FinancialAccountType.INVESTMENT
+            "loan" -> FinancialAccountType.LOAN
+            else -> FinancialAccountType.OTHER
+        }
 
     /**
      * Builds the newly linked institution from an exchange-public-token response.
@@ -40,9 +71,9 @@ internal class InstitutionTransformer {
         institutionId: String,
     ): LinkedInstitution =
         LinkedInstitution(
-            itemId = response["itemId"] as String,
             institutionId = institutionId,
             institutionName = response["institutionName"] as String,
+            itemId = response["itemId"] as String,
         )
 
     /**
@@ -67,64 +98,53 @@ internal class InstitutionTransformer {
     ): LinkedInstitutionWithAccounts {
         val itemId = raw["itemId"] as String
         val institution = LinkedInstitution(
-            itemId = itemId,
             institutionId = raw["institutionId"] as String,
             institutionName = raw["institutionName"] as String,
+            itemId = itemId,
         )
         val accounts = raw["accounts"]
             .asMapList()
             .map { account ->
                 toFinancialAccount(
-                    account,
-                    itemId,
+                    raw = account,
+                    itemId = itemId,
                 )
             }
         return LinkedInstitutionWithAccounts(
-            institution = institution,
             accounts = accounts,
+            institution = institution,
         )
     }
 
     /**
-     * Converts one raw account entry into an [FinancialAccount].
+     * Extracts the link token from a create-link-token response.
      *
-     * @param raw A single entry of an institution's `accounts` array.
-     * @param itemId Identifier of the institution that owns this account.
+     * @param response Response payload of the create-link-token request.
      */
-    fun toFinancialAccount(
+    fun toLinkToken(
+        response: Map<String, Any?>,
+    ): String =
+        response["linkToken"] as String
+
+    /**
+     * Converts one raw transaction entry into a [Transaction].
+     *
+     * @param raw A single entry of the `added` or `modified` array of a sync response.
+     */
+    fun toTransaction(
         raw: Map<String, Any?>,
-        itemId: String,
-    ): FinancialAccount {
-        val balance = raw["balance"].asMap()
-        return FinancialAccount(
+    ): Transaction =
+        Transaction(
             accountId = raw["accountId"] as String,
-            itemId = itemId,
-            displayName = raw["name"] as String,
-            mask = raw["mask"] as? String,
-            type = toFinancialAccountType(raw["type"] as? String),
-            subtype = raw["subtype"] as? String,
-            balanceCurrent = (balance["current"] as? Number)?.toDouble(),
-            balanceAvailable = (balance["available"] as? Number)?.toDouble(),
-            isoCurrencyCode = balance["isoCurrencyCode"] as? String,
+            amount = (raw["amount"] as Number).toDouble(),
+            category = raw["category"] as? String,
+            date = LocalDate.parse(raw["date"] as String),
+            isoCurrencyCode = raw["isoCurrencyCode"] as? String,
+            merchantName = raw["merchantName"] as? String,
+            name = raw["name"] as String,
+            pending = raw["pending"] as Boolean,
+            transactionId = raw["transactionId"] as String,
         )
-    }
-
-    /**
-     * Maps a raw account-type string to [FinancialAccountType], case-insensitively. Unrecognised or
-     * missing values map to [FinancialAccountType.OTHER].
-     *
-     * @param raw FinancialAccount type string (e.g. "depository", "credit"), or null if absent.
-     */
-    fun toFinancialAccountType(
-        raw: String?,
-    ): FinancialAccountType =
-        when (raw?.lowercase()) {
-            "credit" -> FinancialAccountType.CREDIT
-            "depository" -> FinancialAccountType.DEPOSITORY
-            "investment" -> FinancialAccountType.INVESTMENT
-            "loan" -> FinancialAccountType.LOAN
-            else -> FinancialAccountType.OTHER
-        }
 
     /**
      * Converts a sync-transactions response into a [TransactionDelta].
@@ -146,28 +166,8 @@ internal class InstitutionTransformer {
         return TransactionDelta(
             added = added,
             modified = modified,
-            removedIds = removedIds,
             nextCursor = response["cursor"] as String,
+            removedIds = removedIds,
         )
     }
-
-    /**
-     * Converts one raw transaction entry into a [Transaction].
-     *
-     * @param raw A single entry of the `added` or `modified` array of a sync response.
-     */
-    fun toTransaction(
-        raw: Map<String, Any?>,
-    ): Transaction =
-        Transaction(
-            transactionId = raw["transactionId"] as String,
-            accountId = raw["accountId"] as String,
-            amount = (raw["amount"] as Number).toDouble(),
-            isoCurrencyCode = raw["isoCurrencyCode"] as? String,
-            date = LocalDate.parse(raw["date"] as String),
-            name = raw["name"] as String,
-            merchantName = raw["merchantName"] as? String,
-            pending = raw["pending"] as Boolean,
-            category = raw["category"] as? String,
-        )
 }

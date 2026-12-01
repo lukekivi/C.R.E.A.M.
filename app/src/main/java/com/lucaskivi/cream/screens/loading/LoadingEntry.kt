@@ -15,8 +15,8 @@ import com.lucaskivi.cream.navigation.MainRoute
 fun EntryProviderScope<MainRoute>.loadingEntry() {
     entry<MainRoute.Loading> {
         Box(
-            Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
         ) {
             CircularProgressIndicator()
         }

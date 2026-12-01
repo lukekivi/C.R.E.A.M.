@@ -40,12 +40,12 @@ import com.lucaskivi.cream.core.institution.model.FinancialAccountType
 )
 data class FinancialAccountEntity(
     @PrimaryKey val accountId: String,
-    val itemId: String,
-    val displayName: String,
-    val mask: String?,
-    val type: String,
-    val subtype: String?,
-    val balanceCurrent: Double?,
     val balanceAvailable: Double?,
+    val balanceCurrent: Double?,
+    val displayName: String,
     val isoCurrencyCode: String?,
+    val itemId: String,
+    val mask: String?,
+    val subtype: String?,
+    val type: String,
 )

@@ -38,6 +38,32 @@ fun InstitutionsDialog(
 }
 
 /**
+ * What an [InstitutionsDialog] shows.
+ */
+sealed interface InstitutionsDialogData {
+
+    /**
+     * Asks the user to confirm disconnecting an institution.
+     *
+     * @property institution Payload for the disconnect once confirmed; never read for display.
+     * @property institutionName Name of the institution to disconnect.
+     */
+    data class ConfirmDisconnect(
+        val institution: LinkedInstitution,
+        val institutionName: String,
+    ) : InstitutionsDialogData
+
+    /**
+     * Reports a failure until the user dismisses it.
+     *
+     * @property message Human-readable error message.
+     */
+    data class Error(
+        val message: String,
+    ) : InstitutionsDialogData
+}
+
+/**
  * Confirms disconnecting the institution named [institutionName].
  *
  * @param institutionName Name of the institution to disconnect.
@@ -65,30 +91,4 @@ private fun DisconnectDialog(
             }
         },
     )
-}
-
-/**
- * What an [InstitutionsDialog] shows.
- */
-sealed interface InstitutionsDialogData {
-
-    /**
-     * Asks the user to confirm disconnecting an institution.
-     *
-     * @property institutionName Name of the institution to disconnect.
-     * @property institution Payload for the disconnect once confirmed; never read for display.
-     */
-    data class ConfirmDisconnect(
-        val institutionName: String,
-        val institution: LinkedInstitution,
-    ) : InstitutionsDialogData
-
-    /**
-     * Reports a failure until the user dismisses it.
-     *
-     * @property message Human-readable error message.
-     */
-    data class Error(
-        val message: String,
-    ) : InstitutionsDialogData
 }

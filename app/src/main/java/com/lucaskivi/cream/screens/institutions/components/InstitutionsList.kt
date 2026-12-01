@@ -81,17 +81,6 @@ sealed interface InstitutionsListItem {
     val key: String
 
     /**
-     * An institution's header.
-     *
-     * @property data What the header shows.
-     */
-    data class Header(
-        val data: InstitutionHeaderData,
-    ) : InstitutionsListItem {
-        override val key: String = data.itemId
-    }
-
-    /**
      * One of an institution's accounts.
      *
      * @property data What the account shows.
@@ -110,7 +99,72 @@ sealed interface InstitutionsListItem {
     data class Divider(
         override val key: String,
     ) : InstitutionsListItem
+
+    /**
+     * An institution's header.
+     *
+     * @property data What the header shows.
+     */
+    data class Header(
+        val data: InstitutionHeaderData,
+    ) : InstitutionsListItem {
+        override val key: String = data.itemId
+    }
 }
+
+/**
+ * One account: its name, masked number and type, and its current balance.
+ *
+ * @param data What the account shows.
+ * @param onClick Called when the user taps the account.
+ */
+@Composable
+private fun AccountItem(
+    data: AccountItemData,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = 16.dp,
+                vertical = 8.dp,
+            ),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = data.name,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = data.details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = data.balance,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+/**
+ * What an [AccountItem] shows.
+ *
+ * @property accountId Stable identifier of the account.
+ * @property balance Current balance in the account's currency, or "—" if unknown.
+ * @property details Masked number and type (e.g. "•••• 1234 · Depository").
+ * @property name Account name (e.g. "Total Checking").
+ */
+data class AccountItemData(
+    val accountId: String,
+    val balance: String,
+    val details: String,
+    val name: String,
+)
 
 /**
  * An institution's name and an overflow menu offering Disconnect.
@@ -166,66 +220,12 @@ private fun InstitutionHeader(
 /**
  * What an [InstitutionHeader] shows.
  *
+ * @property institution Payload handed back through `onDisconnect`; never read for display.
  * @property itemId Stable identifier of the institution.
  * @property name Name of the institution (e.g. "Chase").
- * @property institution Payload handed back through `onDisconnect`; never read for display.
  */
 data class InstitutionHeaderData(
+    val institution: LinkedInstitution,
     val itemId: String,
     val name: String,
-    val institution: LinkedInstitution,
-)
-
-/**
- * One account: its name, masked number and type, and its current balance.
- *
- * @param data What the account shows.
- * @param onClick Called when the user taps the account.
- */
-@Composable
-private fun AccountItem(
-    data: AccountItemData,
-    onClick: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = 16.dp,
-                vertical = 8.dp,
-            ),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = data.name,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = data.details,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Text(
-            text = data.balance,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-}
-
-/**
- * What an [AccountItem] shows.
- *
- * @property accountId Stable identifier of the account.
- * @property name Account name (e.g. "Total Checking").
- * @property details Masked number and type (e.g. "•••• 1234 · Depository").
- * @property balance Current balance in the account's currency, or "—" if unknown.
- */
-data class AccountItemData(
-    val accountId: String,
-    val name: String,
-    val details: String,
-    val balance: String,
 )

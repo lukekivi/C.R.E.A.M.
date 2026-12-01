@@ -8,25 +8,25 @@ package com.lucaskivi.cream.core.institution.model
  *
  * @param accountId Stable identifier for this account. Used as the primary key in local
  *   storage and to associate transactions.
- * @param itemId Identifier of the [LinkedInstitution] that owns this account.
- * @param displayName Account name as provided by the institution (e.g. "Total Checking").
- * @param mask Last four digits of the account number, or null if unavailable.
- * @param type High-level account classification.
- * @param subtype Provider sub-type string (e.g. "checking", "savings", "credit card"), or null
- *   if not returned.
- * @param balanceCurrent Current ledger balance, or null if unavailable.
  * @param balanceAvailable Available balance after pending transactions, or null if unavailable.
+ * @param balanceCurrent Current ledger balance, or null if unavailable.
+ * @param displayName Account name as provided by the institution (e.g. "Total Checking").
  * @param isoCurrencyCode ISO 4217 currency code for the balance values (e.g. "USD"), or null if
  *   not returned.
+ * @param itemId Identifier of the [LinkedInstitution] that owns this account.
+ * @param mask Last four digits of the account number, or null if unavailable.
+ * @param subtype Provider sub-type string (e.g. "checking", "savings", "credit card"), or null
+ *   if not returned.
+ * @param type High-level account classification.
  */
 data class FinancialAccount(
     val accountId: String,
-    val itemId: String,
-    val displayName: String,
-    val mask: String?,
-    val type: FinancialAccountType,
-    val subtype: String?,
-    val balanceCurrent: Double?,
     val balanceAvailable: Double?,
+    val balanceCurrent: Double?,
+    val displayName: String,
     val isoCurrencyCode: String?,
+    val itemId: String,
+    val mask: String?,
+    val subtype: String?,
+    val type: FinancialAccountType,
 )

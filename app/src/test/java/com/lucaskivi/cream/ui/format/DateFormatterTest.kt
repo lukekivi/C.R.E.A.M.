@@ -19,7 +19,7 @@ class DateFormatterTest {
             val date = LocalDate.of(2026, 11, 14)
 
             // Test
-            val formatted = formatter.format(date, Locale.US)
+            val formatted = formatter.format(date = date, locale = Locale.US)
 
             // Verify
             assertEquals("Nov 14, 2026", formatted)

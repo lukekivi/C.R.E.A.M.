@@ -15,6 +15,14 @@ class NetworkResultTest {
     inner class Catching {
 
         @Test
+        fun `rethrows CancellationException`() {
+            // Verify
+            assertThrows<CancellationException> {
+                catching<Unit> { throw CancellationException("cancelled") }
+            }
+        }
+
+        @Test
         fun `returns Success when block completes normally`() {
             // Test
             val result = catching { 42 }
@@ -36,42 +44,10 @@ class NetworkResultTest {
             assertTrue(result is NetworkResult.Failure)
             assertSame(cause, (result as NetworkResult.Failure).cause)
         }
-
-        @Test
-        fun `rethrows CancellationException`() {
-            // Verify
-            assertThrows<CancellationException> {
-                catching<Unit> { throw CancellationException("cancelled") }
-            }
-        }
     }
 
     @Nested
     inner class FlatMap {
-
-        @Test
-        fun `returns the transformed result on Success`() {
-            // Setup
-            val expected = NetworkResult.Success(2)
-
-            // Test
-            val result = NetworkResult.Success(1).flatMap { NetworkResult.Success(it + 1) }
-
-            // Verify
-            assertEquals(expected, result)
-        }
-
-        @Test
-        fun `returns the transformed failure on Success`() {
-            // Setup
-            val failure = NetworkResult.Failure(RuntimeException("boom"))
-
-            // Test
-            val result = NetworkResult.Success(1).flatMap { failure }
-
-            // Verify
-            assertSame(failure, result)
-        }
 
         @Test
         fun `returns the original failure without calling transform on Failure`() {
@@ -88,6 +64,30 @@ class NetworkResultTest {
             // Verify
             assertSame(failure, result)
             assertFalse(called)
+        }
+
+        @Test
+        fun `returns the transformed failure on Success`() {
+            // Setup
+            val failure = NetworkResult.Failure(RuntimeException("boom"))
+
+            // Test
+            val result = NetworkResult.Success(1).flatMap { failure }
+
+            // Verify
+            assertSame(failure, result)
+        }
+
+        @Test
+        fun `returns the transformed result on Success`() {
+            // Setup
+            val expected = NetworkResult.Success(2)
+
+            // Test
+            val result = NetworkResult.Success(1).flatMap { NetworkResult.Success(it + 1) }
+
+            // Verify
+            assertEquals(expected, result)
         }
     }
 }

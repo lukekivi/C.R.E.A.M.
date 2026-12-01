@@ -39,13 +39,13 @@ import java.time.LocalDate
     indices = [Index("accountId")],
 )
 data class TransactionEntity(
-    @PrimaryKey val transactionId: String,
     val accountId: String,
     val amount: Double,
-    val isoCurrencyCode: String?,
-    val date: LocalDate,
-    val name: String,
-    val merchantName: String?,
-    val pending: Boolean,
     val category: String?,
+    val date: LocalDate,
+    val isoCurrencyCode: String?,
+    val merchantName: String?,
+    val name: String,
+    val pending: Boolean,
+    @PrimaryKey val transactionId: String,
 )

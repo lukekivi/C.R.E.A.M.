@@ -23,9 +23,6 @@ class AuthDataSourceImpl internal constructor(
     private val firebaseAuth: FirebaseAuth,
 ) : AuthDataSource {
 
-    override val currentUser: User?
-        get() = firebaseAuth.currentUser?.toDomainUser()
-
     override val authStateFlow: Flow<User?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             trySend(auth.currentUser?.toDomainUser())
@@ -34,20 +31,8 @@ class AuthDataSourceImpl internal constructor(
         awaitClose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
-    override suspend fun signInWithEmail(
-        email: String,
-        password: String,
-    ): NetworkResult<User> =
-        catching {
-            firebaseAuth
-                .signInWithEmailAndPassword(
-                    email,
-                    password,
-                )
-                .await()
-                .user!!
-                .toDomainUser()
-        }
+    override val currentUser: User?
+        get() = firebaseAuth.currentUser?.toDomainUser()
 
     override suspend fun createUserWithEmail(
         email: String,
@@ -56,6 +41,21 @@ class AuthDataSourceImpl internal constructor(
         catching {
             firebaseAuth
                 .createUserWithEmailAndPassword(
+                    email,
+                    password,
+                )
+                .await()
+                .user!!
+                .toDomainUser()
+        }
+
+    override suspend fun signInWithEmail(
+        email: String,
+        password: String,
+    ): NetworkResult<User> =
+        catching {
+            firebaseAuth
+                .signInWithEmailAndPassword(
                     email,
                     password,
                 )
@@ -87,9 +87,9 @@ class AuthDataSourceImpl internal constructor(
      */
     private fun FirebaseUser.toDomainUser() =
         User(
-            uid = uid,
-            email = email,
             displayName = displayName,
+            email = email,
+            uid = uid,
         )
 }
 

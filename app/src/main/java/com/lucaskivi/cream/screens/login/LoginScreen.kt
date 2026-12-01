@@ -55,7 +55,7 @@ fun LoginScreen(
             .padding(24.dp),
     ) {
         Text(
-            "C.R.E.A.M.",
+            text = "C.R.E.A.M.",
             style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(Modifier.height(32.dp))
@@ -84,8 +84,8 @@ fun LoginScreen(
         Button(
             onClick = {
                 viewModel.signInWithEmail(
-                    email,
-                    password,
+                    email = email,
+                    password = password,
                 )
             },
             enabled = !uiState.isLoading,
@@ -112,7 +112,7 @@ fun LoginScreen(
         uiState.errorMessage?.let { errorMessage ->
             Spacer(Modifier.height(12.dp))
             Text(
-                errorMessage,
+                text = errorMessage,
                 color = MaterialTheme.colorScheme.error,
             )
         }

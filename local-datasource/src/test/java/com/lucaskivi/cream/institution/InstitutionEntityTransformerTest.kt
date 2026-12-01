@@ -15,99 +15,47 @@ class InstitutionEntityTransformerTest {
     private val transformer = InstitutionEntityTransformer()
 
     @Nested
-    inner class ToLinkedInstitution {
-
-        @Test
-        fun `maps all fields`() {
-            // Setup
-            val entity = LinkedInstitutionEntity(
-                itemId = "item1",
-                institutionId = "ins_3",
-                institutionName = "Chase",
-                transactionCursor = "cursor-abc",
-            )
-
-            // Test
-            val domain = transformer.toLinkedInstitution(entity)
-
-            // Verify
-            assertEquals("item1", domain.itemId)
-            assertEquals("ins_3", domain.institutionId)
-            assertEquals("Chase", domain.institutionName)
-        }
-    }
-
-    @Nested
-    inner class ToLinkedInstitutionWithAccounts {
-
-        @Test
-        fun `maps institution and accounts`() {
-            // Setup
-            val institutionEntity = LinkedInstitutionEntity(
-                itemId = "item1",
-                institutionId = "ins_3",
-                institutionName = "Chase",
-                transactionCursor = null,
-            )
-            val accountEntity = FinancialAccountEntity(
-                accountId = "acc1",
-                itemId = "item1",
-                displayName = "Checking",
-                mask = null,
-                type = "DEPOSITORY",
-                subtype = null,
-                balanceCurrent = 500.0,
-                balanceAvailable = null,
-                isoCurrencyCode = "USD",
-            )
-            val relation = InstitutionWithAccountsEntity(
-                institution = institutionEntity,
-                accounts = listOf(accountEntity),
-            )
-
-            // Test
-            val domain = transformer.toLinkedInstitutionWithAccounts(relation)
-
-            // Verify
-            assertEquals("item1", domain.institution.itemId)
-            assertEquals("Chase", domain.institution.institutionName)
-            assertEquals(1, domain.accounts.size)
-            assertEquals("acc1", domain.accounts[0].accountId)
-            assertEquals(FinancialAccountType.DEPOSITORY, domain.accounts[0].type)
-        }
-
-        @Test
-        fun `handles empty accounts list`() {
-            // Setup
-            val relation = InstitutionWithAccountsEntity(
-                institution = LinkedInstitutionEntity("item1", "ins_3", "Chase", null),
-                accounts = emptyList(),
-            )
-
-            // Test
-            val domain = transformer.toLinkedInstitutionWithAccounts(relation)
-
-            // Verify
-            assertEquals(0, domain.accounts.size)
-        }
-    }
-
-    @Nested
     inner class ToFinancialAccount {
+
+        @Test
+        fun `handles null optional fields`() {
+            // Setup
+            val entity = FinancialAccountEntity(
+                accountId = "acc2",
+                balanceAvailable = null,
+                balanceCurrent = null,
+                displayName = "Savings",
+                isoCurrencyCode = null,
+                itemId = "item2",
+                mask = null,
+                subtype = null,
+                type = "OTHER",
+            )
+
+            // Test
+            val domain = transformer.toFinancialAccount(entity)
+
+            // Verify
+            assertNull(domain.mask)
+            assertNull(domain.subtype)
+            assertNull(domain.balanceCurrent)
+            assertNull(domain.balanceAvailable)
+            assertNull(domain.isoCurrencyCode)
+        }
 
         @Test
         fun `maps all fields including type`() {
             // Setup
             val entity = FinancialAccountEntity(
                 accountId = "acc1",
-                itemId = "item1",
-                displayName = "Total Checking",
-                mask = "1234",
-                type = "DEPOSITORY",
-                subtype = "checking",
-                balanceCurrent = 1000.0,
                 balanceAvailable = 950.0,
+                balanceCurrent = 1000.0,
+                displayName = "Total Checking",
                 isoCurrencyCode = "USD",
+                itemId = "item1",
+                mask = "1234",
+                subtype = "checking",
+                type = "DEPOSITORY",
             )
 
             // Test
@@ -130,14 +78,14 @@ class InstitutionEntityTransformerTest {
             // Setup
             val entity = FinancialAccountEntity(
                 accountId = "acc1",
-                itemId = "item1",
-                displayName = "Unknown",
-                mask = null,
-                type = "BROKERAGE",
-                subtype = null,
-                balanceCurrent = null,
                 balanceAvailable = null,
+                balanceCurrent = null,
+                displayName = "Unknown",
                 isoCurrencyCode = null,
+                itemId = "item1",
+                mask = null,
+                subtype = null,
+                type = "BROKERAGE",
             )
 
             // Test
@@ -146,90 +94,79 @@ class InstitutionEntityTransformerTest {
             // Verify
             assertEquals(FinancialAccountType.OTHER, domain.type)
         }
+    }
+
+    @Nested
+    inner class ToFinancialAccountEntity {
 
         @Test
-        fun `handles null optional fields`() {
+        fun `round-trips through toFinancialAccount for every type`() {
+            for (type in FinancialAccountType.entries) {
+                // Setup
+                val original = FinancialAccount(
+                    accountId = "acc",
+                    balanceAvailable = null,
+                    balanceCurrent = null,
+                    displayName = "Acct",
+                    isoCurrencyCode = null,
+                    itemId = "item",
+                    mask = null,
+                    subtype = null,
+                    type = type,
+                )
+
+                // Test
+                val entity = transformer.toFinancialAccountEntity(original)
+                val roundTripped = transformer.toFinancialAccount(entity)
+
+                // Verify
+                assertEquals(original, roundTripped, "Round-trip failed for $type")
+            }
+        }
+
+        @Test
+        fun `stores type as enum name`() {
             // Setup
-            val entity = FinancialAccountEntity(
-                accountId = "acc2",
-                itemId = "item2",
-                displayName = "Savings",
-                mask = null,
-                type = "OTHER",
-                subtype = null,
-                balanceCurrent = null,
+            val domain = FinancialAccount(
+                accountId = "acc1",
                 balanceAvailable = null,
+                balanceCurrent = null,
+                displayName = "Savings",
                 isoCurrencyCode = null,
+                itemId = "item1",
+                mask = null,
+                subtype = null,
+                type = FinancialAccountType.CREDIT,
             )
 
             // Test
-            val domain = transformer.toFinancialAccount(entity)
+            val entity = transformer.toFinancialAccountEntity(domain)
 
             // Verify
-            assertNull(domain.mask)
-            assertNull(domain.subtype)
-            assertNull(domain.balanceCurrent)
-            assertNull(domain.balanceAvailable)
-            assertNull(domain.isoCurrencyCode)
+            assertEquals("CREDIT", entity.type)
         }
     }
 
     @Nested
-    inner class ToTransaction {
+    inner class ToLinkedInstitution {
 
         @Test
         fun `maps all fields`() {
             // Setup
-            val date = LocalDate.of(2024, 3, 15)
-            val entity = TransactionEntity(
-                transactionId = "tx1",
-                accountId = "acc1",
-                amount = 12.50,
-                isoCurrencyCode = "USD",
-                date = date,
-                name = "Coffee Shop",
-                merchantName = "Blue Bottle",
-                pending = false,
-                category = "Food and Drink",
+            val entity = LinkedInstitutionEntity(
+                institutionId = "ins_3",
+                institutionName = "Chase",
+                itemId = "item1",
+                transactionCursor = "cursor-abc",
             )
 
             // Test
-            val domain = transformer.toTransaction(entity)
+            val domain = transformer.toLinkedInstitution(entity)
 
             // Verify
-            assertEquals("tx1", domain.transactionId)
-            assertEquals("acc1", domain.accountId)
-            assertEquals(12.50, domain.amount, 0.0)
-            assertEquals("USD", domain.isoCurrencyCode)
-            assertEquals(date, domain.date)
-            assertEquals("Coffee Shop", domain.name)
-            assertEquals("Blue Bottle", domain.merchantName)
-            assertEquals(false, domain.pending)
-            assertEquals("Food and Drink", domain.category)
-        }
-
-        @Test
-        fun `handles null optional fields`() {
-            // Setup
-            val entity = TransactionEntity(
-                transactionId = "tx2",
-                accountId = "acc1",
-                amount = 5.0,
-                isoCurrencyCode = null,
-                date = LocalDate.of(2024, 1, 1),
-                name = "Unknown",
-                merchantName = null,
-                pending = true,
-                category = null,
-            )
-
-            // Test
-            val domain = transformer.toTransaction(entity)
-
-            // Verify
-            assertNull(domain.isoCurrencyCode)
-            assertNull(domain.merchantName)
-            assertNull(domain.category)
+            assertEquals("item1", domain.itemId)
+            assertEquals("ins_3", domain.institutionId)
+            assertEquals("Chase", domain.institutionName)
         }
     }
 
@@ -240,9 +177,9 @@ class InstitutionEntityTransformerTest {
         fun `maps all fields with a null transaction cursor`() {
             // Setup
             val domain = LinkedInstitution(
-                itemId = "item1",
                 institutionId = "ins_3",
                 institutionName = "Chase",
+                itemId = "item1",
             )
 
             // Test
@@ -259,9 +196,9 @@ class InstitutionEntityTransformerTest {
         fun `round-trips through toLinkedInstitution`() {
             // Setup
             val original = LinkedInstitution(
-                itemId = "item1",
                 institutionId = "ins_3",
                 institutionName = "Chase",
+                itemId = "item1",
             )
 
             // Test
@@ -274,53 +211,121 @@ class InstitutionEntityTransformerTest {
     }
 
     @Nested
-    inner class ToFinancialAccountEntity {
+    inner class ToLinkedInstitutionWithAccounts {
 
         @Test
-        fun `stores type as enum name`() {
+        fun `handles empty accounts list`() {
             // Setup
-            val domain = FinancialAccount(
-                accountId = "acc1",
-                itemId = "item1",
-                displayName = "Savings",
-                mask = null,
-                type = FinancialAccountType.CREDIT,
-                subtype = null,
-                balanceCurrent = null,
-                balanceAvailable = null,
-                isoCurrencyCode = null,
+            val relation = InstitutionWithAccountsEntity(
+                accounts = emptyList(),
+                institution = LinkedInstitutionEntity(
+                    institutionId = "ins_3",
+                    institutionName = "Chase",
+                    itemId = "item1",
+                    transactionCursor = null,
+                ),
             )
 
             // Test
-            val entity = transformer.toFinancialAccountEntity(domain)
+            val domain = transformer.toLinkedInstitutionWithAccounts(relation)
 
             // Verify
-            assertEquals("CREDIT", entity.type)
+            assertEquals(0, domain.accounts.size)
         }
 
         @Test
-        fun `round-trips through toFinancialAccount for every type`() {
-            for (type in FinancialAccountType.entries) {
-                // Setup
-                val original = FinancialAccount(
-                    accountId = "acc",
-                    itemId = "item",
-                    displayName = "Acct",
-                    mask = null,
-                    type = type,
-                    subtype = null,
-                    balanceCurrent = null,
-                    balanceAvailable = null,
-                    isoCurrencyCode = null,
-                )
+        fun `maps institution and accounts`() {
+            // Setup
+            val institutionEntity = LinkedInstitutionEntity(
+                institutionId = "ins_3",
+                institutionName = "Chase",
+                itemId = "item1",
+                transactionCursor = null,
+            )
+            val accountEntity = FinancialAccountEntity(
+                accountId = "acc1",
+                balanceAvailable = null,
+                balanceCurrent = 500.0,
+                displayName = "Checking",
+                isoCurrencyCode = "USD",
+                itemId = "item1",
+                mask = null,
+                subtype = null,
+                type = "DEPOSITORY",
+            )
+            val relation = InstitutionWithAccountsEntity(
+                accounts = listOf(accountEntity),
+                institution = institutionEntity,
+            )
 
-                // Test
-                val entity = transformer.toFinancialAccountEntity(original)
-                val roundTripped = transformer.toFinancialAccount(entity)
+            // Test
+            val domain = transformer.toLinkedInstitutionWithAccounts(relation)
 
-                // Verify
-                assertEquals(original, roundTripped, "Round-trip failed for $type")
-            }
+            // Verify
+            assertEquals("item1", domain.institution.itemId)
+            assertEquals("Chase", domain.institution.institutionName)
+            assertEquals(1, domain.accounts.size)
+            assertEquals("acc1", domain.accounts[0].accountId)
+            assertEquals(FinancialAccountType.DEPOSITORY, domain.accounts[0].type)
+        }
+    }
+
+    @Nested
+    inner class ToTransaction {
+
+        @Test
+        fun `handles null optional fields`() {
+            // Setup
+            val entity = TransactionEntity(
+                accountId = "acc1",
+                amount = 5.0,
+                category = null,
+                date = LocalDate.of(2024, 1, 1),
+                isoCurrencyCode = null,
+                merchantName = null,
+                name = "Unknown",
+                pending = true,
+                transactionId = "tx2",
+            )
+
+            // Test
+            val domain = transformer.toTransaction(entity)
+
+            // Verify
+            assertNull(domain.isoCurrencyCode)
+            assertNull(domain.merchantName)
+            assertNull(domain.category)
+        }
+
+        @Test
+        fun `maps all fields`() {
+            // Setup
+            val date = LocalDate.of(2024, 3, 15)
+            val entity = TransactionEntity(
+                accountId = "acc1",
+                amount = 12.50,
+                category = "Food and Drink",
+                date = date,
+                isoCurrencyCode = "USD",
+                merchantName = "Blue Bottle",
+                name = "Coffee Shop",
+                pending = false,
+                transactionId = "tx1",
+            )
+
+            // Test
+            val domain = transformer.toTransaction(entity)
+
+            // Verify
+            assertEquals("tx1", domain.transactionId)
+            assertEquals("acc1", domain.accountId)
+            assertEquals(12.50, domain.amount, 0.0)
+            assertEquals("USD", domain.isoCurrencyCode)
+            assertEquals(date, domain.date)
+            assertEquals("Coffee Shop", domain.name)
+            assertEquals("Blue Bottle", domain.merchantName)
+            assertEquals(false, domain.pending)
+            assertEquals("Food and Drink", domain.category)
         }
     }
 
@@ -331,15 +336,15 @@ class InstitutionEntityTransformerTest {
         fun `round-trips through toTransaction`() {
             // Setup
             val original = Transaction(
-                transactionId = "tx1",
                 accountId = "acc1",
                 amount = 12.50,
-                isoCurrencyCode = "USD",
-                date = LocalDate.of(2024, 3, 15),
-                name = "Coffee Shop",
-                merchantName = "Blue Bottle",
-                pending = false,
                 category = "Food and Drink",
+                date = LocalDate.of(2024, 3, 15),
+                isoCurrencyCode = "USD",
+                merchantName = "Blue Bottle",
+                name = "Coffee Shop",
+                pending = false,
+                transactionId = "tx1",
             )
 
             // Test

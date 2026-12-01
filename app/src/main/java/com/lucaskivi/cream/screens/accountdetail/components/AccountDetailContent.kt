@@ -32,16 +32,32 @@ fun AccountDetailContent(
 }
 
 /**
- * Centered progress indicator shown until the account loads.
+ * What an [AccountDetailContent] shows.
  */
-@Composable
-private fun LoadingState() {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        CircularProgressIndicator()
-    }
+sealed interface AccountDetailContentData {
+
+    /**
+     * The account can't be shown.
+     *
+     * @property message Human-readable error message.
+     */
+    data class Error(
+        val message: String,
+    ) : AccountDetailContentData
+
+    /**
+     * The account has loaded.
+     *
+     * @property items The account's list, top to bottom.
+     */
+    data class Loaded(
+        val items: List<AccountDetailListItem>,
+    ) : AccountDetailContentData
+
+    /**
+     * The account hasn't loaded yet.
+     */
+    data object Loading : AccountDetailContentData
 }
 
 /**
@@ -71,30 +87,14 @@ private fun ErrorState(
 }
 
 /**
- * What an [AccountDetailContent] shows.
+ * Centered progress indicator shown until the account loads.
  */
-sealed interface AccountDetailContentData {
-
-    /**
-     * The account hasn't loaded yet.
-     */
-    data object Loading : AccountDetailContentData
-
-    /**
-     * The account has loaded.
-     *
-     * @property items The account's list, top to bottom.
-     */
-    data class Loaded(
-        val items: List<AccountDetailListItem>,
-    ) : AccountDetailContentData
-
-    /**
-     * The account can't be shown.
-     *
-     * @property message Human-readable error message.
-     */
-    data class Error(
-        val message: String,
-    ) : AccountDetailContentData
+@Composable
+private fun LoadingState() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        CircularProgressIndicator()
+    }
 }

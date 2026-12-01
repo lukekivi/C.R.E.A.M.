@@ -10,6 +10,25 @@ import java.util.Locale
 class CurrencyFormatter {
 
     /**
+     * Returns the currency named by [isoCurrencyCode], or US dollars when it is null or not a
+     * recognized ISO 4217 code.
+     *
+     * @param isoCurrencyCode ISO 4217 currency code, or null if unknown.
+     */
+    private fun currencyOrFallback(
+        isoCurrencyCode: String?,
+    ): Currency {
+        val recognized = isoCurrencyCode?.let { code ->
+            try {
+                Currency.getInstance(code)
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
+        return recognized ?: Currency.getInstance(FALLBACK_CURRENCY_CODE)
+    }
+
+    /**
      * Formats [amount] as money in the currency named by [isoCurrencyCode], laid out for [locale]
      * (e.g. "$1,234.56" or "-€5.00"), with the currency's usual number of decimals. A null or
      * unrecognized code falls back to US dollars. A null amount is shown as "—".
@@ -38,34 +57,15 @@ class CurrencyFormatter {
         return formatter.format(amount)
     }
 
-    /**
-     * Returns the currency named by [isoCurrencyCode], or US dollars when it is null or not a
-     * recognized ISO 4217 code.
-     *
-     * @param isoCurrencyCode ISO 4217 currency code, or null if unknown.
-     */
-    private fun currencyOrFallback(
-        isoCurrencyCode: String?,
-    ): Currency {
-        val recognized = isoCurrencyCode?.let { code ->
-            try {
-                Currency.getInstance(code)
-            } catch (e: IllegalArgumentException) {
-                null
-            }
-        }
-        return recognized ?: Currency.getInstance(FALLBACK_CURRENCY_CODE)
-    }
-
     companion object {
-        /**
-         * Shown in place of an amount that isn't available.
-         */
-        private const val MISSING_AMOUNT_PLACEHOLDER = "—"
-
         /**
          * Currency used when an amount's currency is unknown.
          */
         private const val FALLBACK_CURRENCY_CODE = "USD"
+
+        /**
+         * Shown in place of an amount that isn't available.
+         */
+        private const val MISSING_AMOUNT_PLACEHOLDER = "—"
     }
 }

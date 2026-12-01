@@ -31,6 +31,18 @@ class InstitutionRemoteDataSourceImpl internal constructor(
             transformer.toLinkToken(response)
         }
 
+    override suspend fun disconnectInstitution(
+        itemId: String,
+    ): NetworkResult<Unit> =
+        catching {
+            val request = mapOf("itemId" to itemId)
+            functions
+                .getHttpsCallable(DISCONNECT_INSTITUTION)
+                .call(request)
+                .await()
+            Unit
+        }
+
     override suspend fun exchangePublicToken(
         publicToken: String,
         institutionId: String,
@@ -49,8 +61,8 @@ class InstitutionRemoteDataSourceImpl internal constructor(
                 .getData()
                 .asMap()
             transformer.toLinkedInstitution(
-                response,
-                institutionId,
+                response = response,
+                institutionId = institutionId,
             )
         }
 
@@ -83,23 +95,16 @@ class InstitutionRemoteDataSourceImpl internal constructor(
             transformer.toTransactionDelta(response)
         }
 
-    override suspend fun disconnectInstitution(
-        itemId: String,
-    ): NetworkResult<Unit> =
-        catching {
-            val request = mapOf("itemId" to itemId)
-            functions
-                .getHttpsCallable(DISCONNECT_INSTITUTION)
-                .call(request)
-                .await()
-            Unit
-        }
-
     internal companion object {
         /**
          * Callable name for [InstitutionRemoteDataSource.createLinkToken].
          */
         const val CREATE_LINK_TOKEN = "createLinkToken"
+
+        /**
+         * Callable name for [InstitutionRemoteDataSource.disconnectInstitution].
+         */
+        const val DISCONNECT_INSTITUTION = "disconnectInstitution"
 
         /**
          * Callable name for [InstitutionRemoteDataSource.exchangePublicToken].
@@ -115,10 +120,5 @@ class InstitutionRemoteDataSourceImpl internal constructor(
          * Callable name for [InstitutionRemoteDataSource.syncTransactions].
          */
         const val SYNC_TRANSACTIONS = "syncTransactions"
-
-        /**
-         * Callable name for [InstitutionRemoteDataSource.disconnectInstitution].
-         */
-        const val DISCONNECT_INSTITUTION = "disconnectInstitution"
     }
 }

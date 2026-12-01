@@ -22,29 +22,29 @@ class DataContainer(
     context: Context,
 ) {
     /**
-     * The app's remote datasources, shared by every repository that needs one.
-     */
-    private val remoteDataSourceContainer: RemoteDataSourceContainer =
-        remoteDataSourceContainer()
-
-    /**
      * The app's on-device datasources, shared by every repository that needs one.
      */
     private val localDataSourceContainer: LocalDataSourceContainer =
         localDataSourceContainer(context)
 
     /**
-     * Singleton [InstitutionRepository] for the app.
+     * The app's remote datasources, shared by every repository that needs one.
      */
-    val institutionRepository: InstitutionRepository =
-        InstitutionRepositoryImpl(
-            remoteDataSourceContainer.institution,
-            localDataSourceContainer.institution,
-        )
+    private val remoteDataSourceContainer: RemoteDataSourceContainer =
+        remoteDataSourceContainer()
 
     /**
      * Singleton [AuthRepository] for the app.
      */
     val authRepository: AuthRepository =
         AuthRepositoryImpl(remoteDataSourceContainer.auth)
+
+    /**
+     * Singleton [InstitutionRepository] for the app.
+     */
+    val institutionRepository: InstitutionRepository =
+        InstitutionRepositoryImpl(
+            localDataSource = localDataSourceContainer.institution,
+            remoteDataSource = remoteDataSourceContainer.institution,
+        )
 }

@@ -26,30 +26,22 @@ class AccountDetailUiTransformer(
 ) {
 
     /**
-     * Returns the top bar's title for [account].
+     * Returns what the balance header shows for [account].
      *
      * @param account The account to show.
      */
-    fun toTitle(
+    fun toBalanceHeaderData(
         account: FinancialAccount,
-    ): String =
-        account.displayName
-
-    /**
-     * Returns what [AccountDetailContent] shows for [account] and its [transactions].
-     *
-     * @param account The account to show.
-     * @param transactions The account's transactions, newest first.
-     */
-    fun toLoaded(
-        account: FinancialAccount,
-        transactions: List<Transaction>,
-    ): AccountDetailContentData.Loaded {
-        val items = toListItems(
-            account,
-            transactions,
+    ): BalanceHeaderData {
+        val balance = currencyFormatter.format(
+            amount = account.balanceCurrent,
+            isoCurrencyCode = account.isoCurrencyCode,
         )
-        return AccountDetailContentData.Loaded(items)
+        return BalanceHeaderData(
+            balance = balance,
+            details = financialAccountFormatter.formatDetails(account),
+            name = account.displayName,
+        )
     }
 
     /**
@@ -71,13 +63,13 @@ class AccountDetailUiTransformer(
                 .groupBy { transaction -> transaction.date }
                 .flatMap { (date, transactionsOnDate) ->
                     val header = AccountDetailListItem.DateHeader(
-                        key = date.toString(),
                         date = dateFormatter.format(date),
+                        key = date.toString(),
                     )
                     val rows = transactionsOnDate.map { transaction ->
                         val data = toTransactionItemData(
-                            transaction,
-                            account.isoCurrencyCode,
+                            transaction = transaction,
+                            accountCurrencyCode = account.isoCurrencyCode,
                         )
                         AccountDetailListItem.Transaction(data)
                     }
@@ -88,23 +80,31 @@ class AccountDetailUiTransformer(
     }
 
     /**
-     * Returns what the balance header shows for [account].
+     * Returns what [AccountDetailContent] shows for [account] and its [transactions].
+     *
+     * @param account The account to show.
+     * @param transactions The account's transactions, newest first.
+     */
+    fun toLoaded(
+        account: FinancialAccount,
+        transactions: List<Transaction>,
+    ): AccountDetailContentData.Loaded {
+        val items = toListItems(
+            account = account,
+            transactions = transactions,
+        )
+        return AccountDetailContentData.Loaded(items)
+    }
+
+    /**
+     * Returns the top bar's title for [account].
      *
      * @param account The account to show.
      */
-    fun toBalanceHeaderData(
+    fun toTitle(
         account: FinancialAccount,
-    ): BalanceHeaderData {
-        val balance = currencyFormatter.format(
-            account.balanceCurrent,
-            account.isoCurrencyCode,
-        )
-        return BalanceHeaderData(
-            name = account.displayName,
-            details = financialAccountFormatter.formatDetails(account),
-            balance = balance,
-        )
-    }
+    ): String =
+        account.displayName
 
     /**
      * Returns what a transaction's entry shows for [transaction], with its amount signed from the
@@ -122,15 +122,15 @@ class AccountDetailUiTransformer(
         val sign = if (isInflow) "+" else "-"
         // The magnitude is formatted on its own, since the formatter would add its own minus sign.
         val magnitude = currencyFormatter.format(
-            abs(transaction.amount),
-            transaction.isoCurrencyCode ?: accountCurrencyCode,
+            amount = abs(transaction.amount),
+            isoCurrencyCode = transaction.isoCurrencyCode ?: accountCurrencyCode,
         )
         return TransactionItemData(
-            transactionId = transaction.transactionId,
-            name = transaction.merchantName ?: transaction.name,
             amount = sign + magnitude,
             isInflow = isInflow,
             isPending = transaction.pending,
+            name = transaction.merchantName ?: transaction.name,
+            transactionId = transaction.transactionId,
         )
     }
 }

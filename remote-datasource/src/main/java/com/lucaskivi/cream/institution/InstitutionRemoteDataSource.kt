@@ -18,6 +18,16 @@ interface InstitutionRemoteDataSource {
     suspend fun createLinkToken(): NetworkResult<String>
 
     /**
+     * Unlinks the institution identified by [itemId]. Its accounts and transactions are no
+     * longer returned afterwards.
+     *
+     * @param itemId Identifier of the institution to disconnect.
+     */
+    suspend fun disconnectInstitution(
+        itemId: String,
+    ): NetworkResult<Unit>
+
+    /**
      * Completes institution linking by exchanging the one-time [publicToken] produced when the
      * user finishes the linking flow. Returns the newly linked institution.
      *
@@ -48,14 +58,4 @@ interface InstitutionRemoteDataSource {
         itemId: String,
         cursor: String?,
     ): NetworkResult<TransactionDelta>
-
-    /**
-     * Unlinks the institution identified by [itemId]. Its accounts and transactions are no
-     * longer returned afterwards.
-     *
-     * @param itemId Identifier of the institution to disconnect.
-     */
-    suspend fun disconnectInstitution(
-        itemId: String,
-    ): NetworkResult<Unit>
 }

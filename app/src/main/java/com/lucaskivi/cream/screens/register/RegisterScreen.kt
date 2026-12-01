@@ -54,7 +54,7 @@ fun RegisterScreen(
             .padding(24.dp),
     ) {
         Text(
-            "Create Account",
+            text = "Create Account",
             style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(Modifier.height(32.dp))
@@ -99,8 +99,8 @@ fun RegisterScreen(
                     passwordMismatch = true
                 } else {
                     viewModel.createAccount(
-                        email,
-                        password,
+                        email = email,
+                        password = password,
                     )
                 }
             },
@@ -119,7 +119,7 @@ fun RegisterScreen(
         uiState.errorMessage?.let { errorMessage ->
             Spacer(Modifier.height(12.dp))
             Text(
-                errorMessage,
+                text = errorMessage,
                 color = MaterialTheme.colorScheme.error,
             )
         }

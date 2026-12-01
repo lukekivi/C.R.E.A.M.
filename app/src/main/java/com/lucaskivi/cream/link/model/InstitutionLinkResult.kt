@@ -7,19 +7,6 @@ package com.lucaskivi.cream.link.model
 sealed interface InstitutionLinkResult {
 
     /**
-     * The user linked an institution.
-     *
-     * @param publicToken Short-lived token to exchange for a long-lived access token.
-     * @param institutionId Plaid's identifier for the linked institution.
-     * @param institutionName Display name of the linked institution.
-     */
-    data class Success(
-        val publicToken: String,
-        val institutionId: String,
-        val institutionName: String,
-    ) : InstitutionLinkResult
-
-    /**
      * The user left Link without linking an institution and without an error.
      */
     data object Cancelled : InstitutionLinkResult
@@ -31,5 +18,18 @@ sealed interface InstitutionLinkResult {
      */
     data class Error(
         val message: String,
+    ) : InstitutionLinkResult
+
+    /**
+     * The user linked an institution.
+     *
+     * @param institutionId Plaid's identifier for the linked institution.
+     * @param institutionName Display name of the linked institution.
+     * @param publicToken Short-lived token to exchange for a long-lived access token.
+     */
+    data class Success(
+        val institutionId: String,
+        val institutionName: String,
+        val publicToken: String,
     ) : InstitutionLinkResult
 }
