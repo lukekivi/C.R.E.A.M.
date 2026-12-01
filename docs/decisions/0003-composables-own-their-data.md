@@ -47,5 +47,5 @@ Conventions are spelled out in STYLE.md ("UI state", "UI transformers") and the 
 
 ## Implementation references
 
-- `app/.../screens/institutions/InstitutionsUiTransformer.kt`, `components/AccountItem.kt`, `components/InstitutionItem.kt`
+- `app/.../screens/institutions/InstitutionsUiTransformer.kt`, `components/InstitutionsList.kt`
 - `app/.../screens/home/HomeUiTransformer.kt`, `components/ProfileSection.kt`
