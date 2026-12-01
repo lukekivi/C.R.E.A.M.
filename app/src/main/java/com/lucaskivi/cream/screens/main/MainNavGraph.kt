@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.lucaskivi.cream.navigation.MainRoute
 import com.lucaskivi.cream.screens.home.homeEntry
@@ -21,7 +23,8 @@ import com.lucaskivi.cream.ui.LocalDataContainer
  * Root navigation graph for the app.
  *
  * Observes auth state via [MainViewModel] and redirects to [MainRoute.Login] or
- * [MainRoute.Home] once initialization is complete.
+ * [MainRoute.Home] once initialization is complete. Each entry's ViewModels are scoped to that
+ * entry and cleared when it leaves the back stack.
  */
 @Composable
 fun MainNavGraph() {
@@ -47,6 +50,10 @@ fun MainNavGraph() {
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
         entryProvider = entryProvider {
             loadingEntry()
             loginEntry(onNavigateToRegister = { backStack.add(MainRoute.Register) })
