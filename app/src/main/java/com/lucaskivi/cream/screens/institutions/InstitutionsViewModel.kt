@@ -11,7 +11,8 @@ import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
-import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -120,7 +121,7 @@ class InstitutionsViewModel(
                 is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
             }
             mutableUiState.update {
-                val dialog = errorMessage?.let(InstitutionsDialog::Error) ?: it.dialog
+                val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
                 it.copy(
                     isRefreshing = false,
                     dialog = dialog,
@@ -149,7 +150,8 @@ class InstitutionsViewModel(
      * Disconnects the institution awaiting confirmation, showing an error dialog if that fails.
      */
     fun confirmDisconnect() {
-        val institution = (uiState.value.dialog as? InstitutionsDialog.ConfirmDisconnect)?.institution
+        val confirmDisconnect = uiState.value.dialog as? InstitutionsDialogData.ConfirmDisconnect
+        val institution = confirmDisconnect?.institution
         dismissDialog()
         if (institution != null) {
             viewModelScope.launch {
@@ -171,19 +173,14 @@ class InstitutionsViewModel(
         }
 
     /**
-     * Shows [institutions] as the screen's content: [InstitutionsContent.Empty] when there are
-     * none, otherwise [InstitutionsContent.Loaded].
+     * Shows [institutions] as the screen's content.
      *
      * @param institutions Every linked institution with its accounts.
      */
     private fun handleInstitutions(
         institutions: List<LinkedInstitutionWithAccounts>,
     ) {
-        val content = if (institutions.isEmpty()) {
-            InstitutionsContent.Empty
-        } else {
-            InstitutionsContent.Loaded(institutions.map(uiTransformer::toInstitutionItemData))
-        }
+        val content = uiTransformer.toContent(institutions)
         mutableUiState.update {
             it.copy(
                 content = content,
@@ -212,7 +209,7 @@ class InstitutionsViewModel(
         errorMessage: String?,
     ) =
         mutableUiState.update {
-            val dialog = errorMessage?.let(InstitutionsDialog::Error) ?: it.dialog
+            val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
             it.copy(
                 isLinkEnabled = true,
                 dialog = dialog,
@@ -228,7 +225,7 @@ class InstitutionsViewModel(
         institution: LinkedInstitution,
     ) {
         val message = uiTransformer.toDisconnectFailedMessage(institution)
-        val dialog = InstitutionsDialog.Error(message)
+        val dialog = InstitutionsDialogData.Error(message)
         mutableUiState.update {
             it.copy(
                 dialog = dialog,
@@ -335,62 +332,11 @@ class InstitutionsViewModel(
  * @property dialog Dialog shown over the screen, or null if none.
  */
 data class InstitutionsUiState(
-    val content: InstitutionsContent = InstitutionsContent.Loading,
+    val content: InstitutionsContentData = InstitutionsContentData.Loading,
     val isRefreshing: Boolean = false,
     val isLinkEnabled: Boolean = true,
-    val dialog: InstitutionsDialog? = null,
+    val dialog: InstitutionsDialogData? = null,
 )
-
-/**
- * What the Institutions screen's body shows.
- */
-sealed interface InstitutionsContent {
-
-    /**
-     * The first list of institutions hasn't loaded yet.
-     */
-    data object Loading : InstitutionsContent
-
-    /**
-     * No institutions are linked.
-     */
-    data object Empty : InstitutionsContent
-
-    /**
-     * At least one institution is linked.
-     *
-     * @property institutions Every linked institution with its accounts.
-     */
-    data class Loaded(
-        val institutions: List<InstitutionItemData>,
-    ) : InstitutionsContent
-}
-
-/**
- * Dialog shown over the Institutions screen.
- */
-sealed interface InstitutionsDialog {
-
-    /**
-     * Asks the user to confirm disconnecting an institution.
-     *
-     * @property institutionName Name of the institution to disconnect.
-     * @property institution Payload for the disconnect once confirmed; never read for display.
-     */
-    data class ConfirmDisconnect(
-        val institutionName: String,
-        val institution: LinkedInstitution,
-    ) : InstitutionsDialog
-
-    /**
-     * Reports a failure until the user dismisses it.
-     *
-     * @property message Human-readable error message.
-     */
-    data class Error(
-        val message: String,
-    ) : InstitutionsDialog
-}
 
 /**
  * One-time events the Institutions screen acts on.

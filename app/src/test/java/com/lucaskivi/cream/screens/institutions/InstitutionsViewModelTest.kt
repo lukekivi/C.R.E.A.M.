@@ -5,7 +5,10 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
-import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionHeaderData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsListItem
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
@@ -38,9 +41,7 @@ class InstitutionsViewModelTest {
     private val uiTransformer: InstitutionsUiTransformer = mockk()
     private val chase = institutionWithAccounts("item1", "Chase")
     private val amex = institutionWithAccounts("item2", "Amex")
-    private val chaseItem = institutionItemData(chase)
-    private val amexItem = institutionItemData(amex)
-    private val confirmDisconnectChase = InstitutionsDialog.ConfirmDisconnect("Chase", chase.institution)
+    private val confirmDisconnectChase = InstitutionsDialogData.ConfirmDisconnect("Chase", chase.institution)
 
     @BeforeEach
     fun setUp() {
@@ -60,8 +61,7 @@ class InstitutionsViewModelTest {
         fun `lists every linked institution as transformed`() {
             // Setup
             stubInstitutions(listOf(chase, amex))
-            stubInstitutionItems()
-            val expected = InstitutionsContent.Loaded(listOf(chaseItem, amexItem))
+            val expected = loaded(listOf(chase, amex))
 
             // Test
             val viewModel = createViewModel()
@@ -70,8 +70,7 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.content)
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toInstitutionItemData(chase)
-                uiTransformer.toInstitutionItemData(amex)
+                uiTransformer.toContent(listOf(chase, amex))
             }
         }
 
@@ -84,8 +83,11 @@ class InstitutionsViewModelTest {
             val viewModel = createViewModel()
 
             // Verify
-            assertEquals(InstitutionsContent.Empty, viewModel.uiState.value.content)
-            verify { institutionRepository.observeInstitutionsWithAccounts() }
+            assertEquals(InstitutionsContentData.Empty, viewModel.uiState.value.content)
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
+            }
         }
 
         @Test
@@ -93,9 +95,9 @@ class InstitutionsViewModelTest {
             // Setup
             val institutions = MutableStateFlow(listOf(chase))
             every { institutionRepository.observeInstitutionsWithAccounts() } returns institutions
-            stubInstitutionItems()
+            stubContent()
             val viewModel = createViewModel()
-            val expected = InstitutionsContent.Loaded(listOf(chaseItem, amexItem))
+            val expected = loaded(listOf(chase, amex))
 
             // Test
             institutions.value = listOf(chase, amex)
@@ -104,8 +106,8 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.content)
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toInstitutionItemData(chase)
-                uiTransformer.toInstitutionItemData(amex)
+                uiTransformer.toContent(listOf(chase))
+                uiTransformer.toContent(listOf(chase, amex))
             }
         }
     }
@@ -131,6 +133,7 @@ class InstitutionsViewModelTest {
             assertNull(viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
             }
         }
@@ -143,7 +146,7 @@ class InstitutionsViewModelTest {
                 institutionRepository.createLinkToken()
             } returns NetworkResult.Failure(RuntimeException("network"))
             val viewModel = createViewModel()
-            val expected = InstitutionsDialog.Error("Couldn't start linking. Please try again.")
+            val expected = InstitutionsDialogData.Error("Couldn't start linking. Please try again.")
 
             // Test
             viewModel.linkInstitution()
@@ -153,6 +156,7 @@ class InstitutionsViewModelTest {
             assertTrue(viewModel.uiState.value.isLinkEnabled)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
             }
         }
@@ -183,6 +187,7 @@ class InstitutionsViewModelTest {
             assertNull(viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
                 institutionRepository.linkInstitution("pt", "ins_3", "Chase")
             }
@@ -197,7 +202,7 @@ class InstitutionsViewModelTest {
             } returns NetworkResult.Failure(RuntimeException("exchange failed"))
             val viewModel = createViewModel()
             val result = InstitutionLinkResult.Success("pt", "ins_3", "Chase")
-            val expected = InstitutionsDialog.Error("Couldn't link the institution. Please try again.")
+            val expected = InstitutionsDialogData.Error("Couldn't link the institution. Please try again.")
 
             // Test
             viewModel.onLinkResult(result)
@@ -207,6 +212,7 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.linkInstitution("pt", "ins_3", "Chase")
             }
         }
@@ -227,6 +233,7 @@ class InstitutionsViewModelTest {
             assertNull(viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
             }
         }
@@ -238,7 +245,7 @@ class InstitutionsViewModelTest {
             coEvery { institutionRepository.createLinkToken() } returns NetworkResult.Success("lt-abc")
             val viewModel = createViewModel()
             viewModel.linkInstitution()
-            val expected = InstitutionsDialog.Error("The bank is unavailable.")
+            val expected = InstitutionsDialogData.Error("The bank is unavailable.")
 
             // Test
             viewModel.onLinkResult(InstitutionLinkResult.Error("The bank is unavailable."))
@@ -248,6 +255,7 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
             }
         }
@@ -260,7 +268,6 @@ class InstitutionsViewModelTest {
         fun `refreshes then syncs every institution`() {
             // Setup
             stubInstitutions(listOf(chase, amex))
-            stubInstitutionItems()
             val refreshGate = CompletableDeferred<NetworkResult<Unit>>()
             coEvery { institutionRepository.refreshInstitutions() } coAnswers { refreshGate.await() }
             val syncedItemIds = mutableListOf<String>()
@@ -283,8 +290,7 @@ class InstitutionsViewModelTest {
             assertNull(viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toInstitutionItemData(chase)
-                uiTransformer.toInstitutionItemData(amex)
+                uiTransformer.toContent(listOf(chase, amex))
                 institutionRepository.refreshInstitutions()
                 institutionRepository.observeInstitutionsWithAccounts()
                 institutionRepository.syncTransactions("item1")
@@ -296,12 +302,11 @@ class InstitutionsViewModelTest {
         fun `stops with an error dialog and doesn't sync when the refresh fails`() {
             // Setup
             stubInstitutions(listOf(chase))
-            stubInstitutionItems()
             coEvery {
                 institutionRepository.refreshInstitutions()
             } returns NetworkResult.Failure(RuntimeException("network"))
             val viewModel = createViewModel()
-            val expected = InstitutionsDialog.Error("Couldn't refresh your institutions.")
+            val expected = InstitutionsDialogData.Error("Couldn't refresh your institutions.")
 
             // Test
             viewModel.refresh()
@@ -312,7 +317,7 @@ class InstitutionsViewModelTest {
             coVerify(exactly = 0) { institutionRepository.syncTransactions(any()) }
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toInstitutionItemData(chase)
+                uiTransformer.toContent(listOf(chase))
                 institutionRepository.refreshInstitutions()
             }
         }
@@ -321,14 +326,13 @@ class InstitutionsViewModelTest {
         fun `shows one error dialog and still syncs the others when a sync fails`() {
             // Setup
             stubInstitutions(listOf(chase, amex))
-            stubInstitutionItems()
             coEvery { institutionRepository.refreshInstitutions() } returns NetworkResult.Success(Unit)
             coEvery {
                 institutionRepository.syncTransactions("item1")
             } returns NetworkResult.Failure(RuntimeException("sync error"))
             coEvery { institutionRepository.syncTransactions("item2") } returns NetworkResult.Success(Unit)
             val viewModel = createViewModel()
-            val expected = InstitutionsDialog.Error("Couldn't sync transactions for some institutions.")
+            val expected = InstitutionsDialogData.Error("Couldn't sync transactions for some institutions.")
 
             // Test
             viewModel.refresh()
@@ -338,8 +342,7 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toInstitutionItemData(chase)
-                uiTransformer.toInstitutionItemData(amex)
+                uiTransformer.toContent(listOf(chase, amex))
                 institutionRepository.refreshInstitutions()
                 institutionRepository.observeInstitutionsWithAccounts()
                 institutionRepository.syncTransactions("item1")
@@ -365,6 +368,7 @@ class InstitutionsViewModelTest {
             assertEquals(confirmDisconnectChase, viewModel.uiState.value.dialog)
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 uiTransformer.toConfirmDisconnect(chase.institution)
             }
         }
@@ -389,6 +393,7 @@ class InstitutionsViewModelTest {
             assertNull(viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 uiTransformer.toConfirmDisconnect(chase.institution)
                 institutionRepository.disconnectInstitution("item1")
             }
@@ -405,7 +410,7 @@ class InstitutionsViewModelTest {
             every { uiTransformer.toDisconnectFailedMessage(chase.institution) } returns "Couldn't disconnect Chase."
             val viewModel = createViewModel()
             viewModel.requestDisconnect(chase.institution)
-            val expected = InstitutionsDialog.Error("Couldn't disconnect Chase.")
+            val expected = InstitutionsDialogData.Error("Couldn't disconnect Chase.")
 
             // Test
             viewModel.confirmDisconnect()
@@ -414,6 +419,7 @@ class InstitutionsViewModelTest {
             assertEquals(expected, viewModel.uiState.value.dialog)
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 uiTransformer.toConfirmDisconnect(chase.institution)
                 institutionRepository.disconnectInstitution("item1")
                 uiTransformer.toDisconnectFailedMessage(chase.institution)
@@ -432,7 +438,11 @@ class InstitutionsViewModelTest {
             // Verify
             assertNull(viewModel.uiState.value.dialog)
             coVerify(exactly = 0) { institutionRepository.disconnectInstitution(any()) }
-            verify { institutionRepository.observeInstitutionsWithAccounts() }
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(emptyList())
+            }
         }
     }
 
@@ -455,6 +465,7 @@ class InstitutionsViewModelTest {
             coVerify(exactly = 0) { institutionRepository.disconnectInstitution(any()) }
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
                 uiTransformer.toConfirmDisconnect(chase.institution)
             }
         }
@@ -471,7 +482,11 @@ class InstitutionsViewModelTest {
 
             // Verify
             assertNull(viewModel.uiState.value.dialog)
-            verify { institutionRepository.observeInstitutionsWithAccounts() }
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(emptyList())
+            }
         }
     }
 
@@ -479,11 +494,11 @@ class InstitutionsViewModelTest {
         institutions: List<LinkedInstitutionWithAccounts>,
     ) {
         every { institutionRepository.observeInstitutionsWithAccounts() } returns flowOf(institutions)
+        stubContent()
     }
 
-    private fun stubInstitutionItems() {
-        every { uiTransformer.toInstitutionItemData(chase) } returns chaseItem
-        every { uiTransformer.toInstitutionItemData(amex) } returns amexItem
+    private fun stubContent() {
+        every { uiTransformer.toContent(any()) } answers { content(firstArg()) }
     }
 
     private fun stubConfirmDisconnect() {
@@ -496,14 +511,28 @@ class InstitutionsViewModelTest {
             uiTransformer = uiTransformer,
         )
 
-    private fun institutionItemData(
-        institutionWithAccounts: LinkedInstitutionWithAccounts,
-    ): InstitutionItemData =
-        InstitutionItemData(
-            itemId = institutionWithAccounts.institution.itemId,
-            name = institutionWithAccounts.institution.institutionName,
-            accounts = emptyList(),
-            institution = institutionWithAccounts.institution,
+    private fun content(
+        institutions: List<LinkedInstitutionWithAccounts>,
+    ): InstitutionsContentData =
+        if (institutions.isEmpty()) {
+            InstitutionsContentData.Empty
+        } else {
+            loaded(institutions)
+        }
+
+    private fun loaded(
+        institutions: List<LinkedInstitutionWithAccounts>,
+    ): InstitutionsContentData.Loaded =
+        InstitutionsContentData.Loaded(
+            institutions.map { institutionWithAccounts ->
+                val institution = institutionWithAccounts.institution
+                val data = InstitutionHeaderData(
+                    itemId = institution.itemId,
+                    name = institution.institutionName,
+                    institution = institution,
+                )
+                InstitutionsListItem.Header(data)
+            },
         )
 
     private fun institutionWithAccounts(

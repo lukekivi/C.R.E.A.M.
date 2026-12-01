@@ -1,46 +1,27 @@
 package com.lucaskivi.cream.screens.institutions
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.link.rememberInstitutionLinkLauncher
-import com.lucaskivi.cream.screens.institutions.components.InstitutionItemData
-import com.lucaskivi.cream.screens.institutions.components.institutionItem
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsContent
+import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialog
 import com.lucaskivi.cream.ui.LocalDataContainer
-import com.lucaskivi.cream.ui.component.ErrorDialog
 import com.lucaskivi.cream.ui.event.EventsEffect
 
 /**
@@ -101,150 +82,21 @@ fun InstitutionsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when (val content = uiState.content) {
-                InstitutionsContent.Loading -> LoadingState()
-                InstitutionsContent.Empty -> {
-                    EmptyState(
-                        isLinkEnabled = uiState.isLinkEnabled,
-                        onLinkInstitution = viewModel::linkInstitution,
-                    )
-                }
-                is InstitutionsContent.Loaded -> {
-                    InstitutionList(
-                        institutions = content.institutions,
-                        onDisconnect = viewModel::requestDisconnect,
-                        onAccountClick = onAccountClick,
-                    )
-                }
-            }
-        }
-    }
-
-    when (val dialog = uiState.dialog) {
-        is InstitutionsDialog.ConfirmDisconnect -> {
-            DisconnectDialog(
-                institutionName = dialog.institutionName,
-                onConfirm = viewModel::confirmDisconnect,
-                onDismiss = viewModel::dismissDialog,
-            )
-        }
-        is InstitutionsDialog.Error -> {
-            ErrorDialog(
-                message = dialog.message,
-                onDismiss = viewModel::dismissDialog,
-            )
-        }
-        null -> Unit
-    }
-}
-
-/**
- * Centered progress indicator shown until the first list of institutions loads.
- */
-@Composable
-private fun LoadingState() {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-/**
- * Shown when no institutions are linked; offers linking one. Scrollable so pull to refresh
- * still works on it.
- *
- * @param isLinkEnabled Whether the user can start linking; the button is disabled otherwise.
- * @param onLinkInstitution Called when the user taps "Link an institution".
- */
-@Composable
-private fun EmptyState(
-    isLinkEnabled: Boolean,
-    onLinkInstitution: () -> Unit,
-) {
-    Column(
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-    ) {
-        Text(
-            text = "No linked institutions yet",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Link a bank or card to see your accounts and balances.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onLinkInstitution,
-            enabled = isLinkEnabled,
-        ) {
-            Text("Link an institution")
-        }
-    }
-}
-
-/**
- * Every linked institution, each followed by its accounts.
- *
- * @param institutions What each institution shows.
- * @param onDisconnect Called when the user chooses to disconnect an institution.
- * @param onAccountClick Called with an account's ID when the user taps that account.
- */
-@Composable
-private fun InstitutionList(
-    institutions: List<InstitutionItemData>,
-    onDisconnect: (LinkedInstitution) -> Unit,
-    onAccountClick: (String) -> Unit,
-) {
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = 88.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        institutions.forEach { institution ->
-            institutionItem(
-                data = institution,
-                onDisconnect = onDisconnect,
+            InstitutionsContent(
+                data = uiState.content,
+                isLinkEnabled = uiState.isLinkEnabled,
+                onLinkInstitution = viewModel::linkInstitution,
+                onDisconnect = viewModel::requestDisconnect,
                 onAccountClick = onAccountClick,
             )
         }
     }
-}
 
-/**
- * Confirms disconnecting the institution named [institutionName].
- *
- * @param institutionName Name of the institution to disconnect.
- * @param onConfirm Called when the user confirms.
- * @param onDismiss Called when the user cancels or dismisses the dialog.
- */
-@Composable
-private fun DisconnectDialog(
-    institutionName: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Disconnect $institutionName?") },
-        text = { Text("Its accounts and transactions will be removed from CREAM.") },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Disconnect")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
+    uiState.dialog?.let { dialog ->
+        InstitutionsDialog(
+            data = dialog,
+            onConfirmDisconnect = viewModel::confirmDisconnect,
+            onDismiss = viewModel::dismissDialog,
+        )
+    }
 }
