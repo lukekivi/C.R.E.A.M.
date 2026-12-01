@@ -61,35 +61,6 @@ class InstitutionsUiTransformerTest {
     }
 
     @Nested
-    inner class ToAccountItemData {
-
-        @Test
-        fun `shows the name, details, and formatted balance`() {
-            // Setup
-            every {
-                currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
-            } returns "$1,234.50"
-            every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
-            val expected = AccountItemData(
-                accountId = "acc1",
-                balance = "$1,234.50",
-                details = "•••• 1234 · Depository",
-                name = "Total Checking",
-            )
-
-            // Test
-            val result = transformer.toAccountItemData(checking)
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
-                financialAccountFormatter.formatDetails(checking)
-            }
-        }
-    }
-
-    @Nested
     inner class ToConfirmDisconnect {
 
         @Test
@@ -109,30 +80,16 @@ class InstitutionsUiTransformerTest {
     inner class ToContent {
 
         @Test
-        fun `shows the empty state when no institutions are linked`() {
-            // Test
-            val result = transformer.toContent(emptyList())
-
-            // Verify
-            assertEquals(InstitutionsContentData.Empty, result)
-        }
-
-        @Test
-        fun `shows the institutions' list`() {
+        fun `shows a failed sync as failed`() {
             // Setup
-            every {
-                currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
-            } returns "$1,234.50"
-            every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
-            val institution = InstitutionWithSyncState(
-                accounts = listOf(checking),
-                institution = chase,
-                syncState = TransactionSyncState.Idle,
+            val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
+            val institution = InstitutionWithSyncState(accounts = emptyList(), institution = chase, syncState = failed)
+            val failedHeader = chaseHeader.copy(
+                syncStatus = InstitutionSyncStatus.Failed,
             )
             val expected = InstitutionsContentData.Loaded(
                 listOf(
-                    InstitutionsListItem.Header(chaseHeader),
-                    InstitutionsListItem.Account(checkingItem),
+                    InstitutionsListItem.Header(failedHeader),
                     InstitutionsListItem.Divider("item1-divider"),
                 ),
             )
@@ -142,65 +99,7 @@ class InstitutionsUiTransformerTest {
 
             // Verify
             assertEquals(expected, result)
-            verify {
-                currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
-                financialAccountFormatter.formatDetails(checking)
-            }
         }
-    }
-
-    @Nested
-    inner class ToDisconnectFailedMessage {
-
-        @Test
-        fun `names the institution`() {
-            // Test
-            val result = transformer.toDisconnectFailedMessage(chase)
-
-            // Verify
-            assertEquals("Couldn't disconnect Chase. Please try again.", result)
-        }
-    }
-
-    @Nested
-    inner class ToInstitutionHeaderData {
-
-        @Test
-        fun `shows a failed sync as failed`() {
-            // Setup
-            val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
-
-            // Test
-            val result = transformer.toInstitutionHeaderData(institution = chase, syncState = failed)
-
-            // Verify
-            assertEquals(InstitutionSyncStatus.Failed, result.syncStatus)
-        }
-
-        @Test
-        fun `shows a running sync as syncing`() {
-            // Test
-            val result = transformer.toInstitutionHeaderData(
-                institution = chase,
-                syncState = TransactionSyncState.Syncing,
-            )
-
-            // Verify
-            assertEquals(InstitutionSyncStatus.Syncing, result.syncStatus)
-        }
-
-        @Test
-        fun `shows the institution's name and carries it as the payload`() {
-            // Test
-            val result = transformer.toInstitutionHeaderData(institution = chase, syncState = TransactionSyncState.Idle)
-
-            // Verify
-            assertEquals(chaseHeader, result)
-        }
-    }
-
-    @Nested
-    inner class ToListItems {
 
         @Test
         fun `shows each institution's header with its sync status, accounts, and divider in order`() {
@@ -228,16 +127,18 @@ class InstitutionsUiTransformerTest {
                     syncState = TransactionSyncState.Syncing,
                 ),
             )
-            val expected = listOf(
-                InstitutionsListItem.Header(chaseHeader),
-                InstitutionsListItem.Account(checkingItem),
-                InstitutionsListItem.Divider("item1-divider"),
-                InstitutionsListItem.Header(amexHeader),
-                InstitutionsListItem.Divider("item2-divider"),
+            val expected = InstitutionsContentData.Loaded(
+                listOf(
+                    InstitutionsListItem.Header(chaseHeader),
+                    InstitutionsListItem.Account(checkingItem),
+                    InstitutionsListItem.Divider("item1-divider"),
+                    InstitutionsListItem.Header(amexHeader),
+                    InstitutionsListItem.Divider("item2-divider"),
+                ),
             )
 
             // Test
-            val result = transformer.toListItems(institutions)
+            val result = transformer.toContent(institutions)
 
             // Verify
             assertEquals(expected, result)
@@ -245,6 +146,28 @@ class InstitutionsUiTransformerTest {
                 currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
                 financialAccountFormatter.formatDetails(checking)
             }
+        }
+
+        @Test
+        fun `shows the empty state when no institutions are linked`() {
+            // Test
+            val result = transformer.toContent(emptyList())
+
+            // Verify
+            assertEquals(InstitutionsContentData.Empty, result)
+        }
+    }
+
+    @Nested
+    inner class ToDisconnectFailedMessage {
+
+        @Test
+        fun `names the institution`() {
+            // Test
+            val result = transformer.toDisconnectFailedMessage(chase)
+
+            // Verify
+            assertEquals("Couldn't disconnect Chase. Please try again.", result)
         }
     }
 }

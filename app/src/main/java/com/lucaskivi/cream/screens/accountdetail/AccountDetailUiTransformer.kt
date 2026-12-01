@@ -31,7 +31,7 @@ class AccountDetailUiTransformer(
      *
      * @param account The account to show.
      */
-    fun toBalanceHeaderData(
+    private fun toBalanceHeaderData(
         account: FinancialAccount,
     ): BalanceHeaderData {
         val balance = currencyFormatter.format(
@@ -54,7 +54,7 @@ class AccountDetailUiTransformer(
      * @param transactions The account's transactions, newest first.
      * @param syncState The transaction sync state of the account's institution, as shown.
      */
-    fun toListItems(
+    private fun toListItems(
         account: FinancialAccount,
         transactions: List<Transaction>,
         syncState: TransactionSyncState,
@@ -122,7 +122,7 @@ class AccountDetailUiTransformer(
      * @param transaction The transaction to show.
      * @param accountCurrencyCode Currency used when the transaction doesn't name one.
      */
-    fun toTransactionItemData(
+    private fun toTransactionItemData(
         transaction: Transaction,
         accountCurrencyCode: String?,
     ): TransactionItemData {

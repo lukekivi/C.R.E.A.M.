@@ -56,30 +56,55 @@ class AccountDetailUiTransformerTest {
     }
 
     @Nested
-    inner class ToBalanceHeaderData {
+    inner class ToLoaded {
 
         @Test
-        fun `shows the formatted balance, name, masked number, and type`() {
+        fun `falls back to the account's currency and the transaction's name, and marks pending`() {
             // Setup
+            val cadAccount = account.copy(
+                isoCurrencyCode = "CAD",
+            )
+            val pending = transaction(transactionId = "t1", date = nov9, amount = 12.5).copy(
+                isoCurrencyCode = null,
+                merchantName = null,
+                pending = true,
+            )
             every {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "CAD", locale = any())
             } returns "$100.00"
-            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
+            every { financialAccountFormatter.formatDetails(cadAccount) } returns "•••• 1234 · Depository"
+            every {
+                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "CAD", locale = any())
+            } returns "CA$12.50"
+            every { dateFormatter.format(date = nov9, locale = any()) } returns "Nov 9, 2026"
+            val pendingItem = transactionItemData(transactionId = "t1", amount = "-CA$12.50", isInflow = false).copy(
+                name = "COFFEE SHOP 123",
+                isPending = true,
+            )
+            val expected = AccountDetailContentData.Loaded(
+                items = listOf(
+                    AccountDetailListItem.Balance(balanceHeaderData),
+                    AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
+                    AccountDetailListItem.Transaction(pendingItem),
+                ),
+            )
 
             // Test
-            val result = transformer.toBalanceHeaderData(account)
+            val result = transformer.toLoaded(
+                account = cadAccount,
+                transactions = listOf(pending),
+                syncState = TransactionSyncState.Idle,
+            )
 
             // Verify
-            assertEquals(balanceHeaderData, result)
+            assertEquals(expected, result)
             verify {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
-                financialAccountFormatter.formatDetails(account)
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "CAD", locale = any())
+                financialAccountFormatter.formatDetails(cadAccount)
+                dateFormatter.format(date = nov9, locale = any())
+                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "CAD", locale = any())
             }
         }
-    }
-
-    @Nested
-    inner class ToListItems {
 
         @Test
         fun `shows a syncing item above transactions that arrive mid-sync`() {
@@ -91,17 +116,19 @@ class AccountDetailUiTransformerTest {
             every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
             every { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) } returns "$12.50"
             every { dateFormatter.format(date = nov9, locale = any()) } returns "Nov 9, 2026"
-            val expected = listOf(
-                AccountDetailListItem.Balance(balanceHeaderData),
-                AccountDetailListItem.Syncing,
-                AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
-                AccountDetailListItem.Transaction(
-                    transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false),
+            val expected = AccountDetailContentData.Loaded(
+                items = listOf(
+                    AccountDetailListItem.Balance(balanceHeaderData),
+                    AccountDetailListItem.Syncing,
+                    AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
+                    AccountDetailListItem.Transaction(
+                        transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false),
+                    ),
                 ),
             )
 
             // Test
-            val result = transformer.toListItems(
+            val result = transformer.toLoaded(
                 account = account,
                 transactions = listOf(arrived),
                 syncState = TransactionSyncState.Syncing,
@@ -125,13 +152,15 @@ class AccountDetailUiTransformerTest {
             } returns "$100.00"
             every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
             val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
-            val expected = listOf(
-                AccountDetailListItem.Balance(balanceHeaderData),
-                AccountDetailListItem.SyncFailed,
+            val expected = AccountDetailContentData.Loaded(
+                items = listOf(
+                    AccountDetailListItem.Balance(balanceHeaderData),
+                    AccountDetailListItem.SyncFailed,
+                ),
             )
 
             // Test
-            val result = transformer.toListItems(account = account, transactions = emptyList(), syncState = failed)
+            val result = transformer.toLoaded(account = account, transactions = emptyList(), syncState = failed)
 
             // Verify
             assertEquals(expected, result)
@@ -143,87 +172,6 @@ class AccountDetailUiTransformerTest {
 
         @Test
         fun `shows the balance and a no-transactions item when there are none`() {
-            // Setup
-            every {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
-            } returns "$100.00"
-            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
-            val expected = listOf(
-                AccountDetailListItem.Balance(balanceHeaderData),
-                AccountDetailListItem.NoTransactions,
-            )
-
-            // Test
-            val result = transformer.toListItems(
-                account = account,
-                transactions = emptyList(),
-                syncState = TransactionSyncState.Idle,
-            )
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
-                financialAccountFormatter.formatDetails(account)
-            }
-        }
-
-        @Test
-        fun `shows the balance, then each date's header and transactions in repository order`() {
-            // Setup
-            val newer = transaction(transactionId = "t1", date = nov9, amount = 12.5)
-            val newerSameDay = transaction(transactionId = "t2", date = nov9, amount = -20.0)
-            val older = transaction(transactionId = "t3", date = nov7, amount = 3.0)
-            every {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
-            } returns "$100.00"
-            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
-            every { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) } returns "$12.50"
-            every { currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any()) } returns "$20.00"
-            every { currencyFormatter.format(amount = 3.0, isoCurrencyCode = "USD", locale = any()) } returns "$3.00"
-            every { dateFormatter.format(date = nov9, locale = any()) } returns "Nov 9, 2026"
-            every { dateFormatter.format(date = nov7, locale = any()) } returns "Nov 7, 2026"
-            val expected = listOf(
-                AccountDetailListItem.Balance(balanceHeaderData),
-                AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
-                AccountDetailListItem.Transaction(
-                    transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false),
-                ),
-                AccountDetailListItem.Transaction(
-                    transactionItemData(transactionId = "t2", amount = "+$20.00", isInflow = true),
-                ),
-                AccountDetailListItem.DateHeader(date = "Nov 7, 2026", key = "2026-11-07"),
-                AccountDetailListItem.Transaction(
-                    transactionItemData(transactionId = "t3", amount = "-$3.00", isInflow = false),
-                ),
-            )
-
-            // Test
-            val result = transformer.toListItems(
-                account = account,
-                transactions = listOf(newer, newerSameDay, older),
-                syncState = TransactionSyncState.Idle,
-            )
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
-                financialAccountFormatter.formatDetails(account)
-                dateFormatter.format(date = nov9, locale = any())
-                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any())
-                currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any())
-                dateFormatter.format(date = nov7, locale = any())
-                currencyFormatter.format(amount = 3.0, isoCurrencyCode = "USD", locale = any())
-            }
-        }
-    }
-
-    @Nested
-    inner class ToLoaded {
-
-        @Test
-        fun `shows the account's list`() {
             // Setup
             every {
                 currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
@@ -250,6 +198,58 @@ class AccountDetailUiTransformerTest {
                 financialAccountFormatter.formatDetails(account)
             }
         }
+
+        @Test
+        fun `shows the balance, then each date's header and signed transactions in repository order`() {
+            // Setup
+            val newer = transaction(transactionId = "t1", date = nov9, amount = 12.5)
+            val newerSameDay = transaction(transactionId = "t2", date = nov9, amount = -20.0)
+            val older = transaction(transactionId = "t3", date = nov7, amount = 3.0)
+            every {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+            } returns "$100.00"
+            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
+            every { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) } returns "$12.50"
+            every { currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any()) } returns "$20.00"
+            every { currencyFormatter.format(amount = 3.0, isoCurrencyCode = "USD", locale = any()) } returns "$3.00"
+            every { dateFormatter.format(date = nov9, locale = any()) } returns "Nov 9, 2026"
+            every { dateFormatter.format(date = nov7, locale = any()) } returns "Nov 7, 2026"
+            val expected = AccountDetailContentData.Loaded(
+                items = listOf(
+                    AccountDetailListItem.Balance(balanceHeaderData),
+                    AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
+                    AccountDetailListItem.Transaction(
+                        transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false),
+                    ),
+                    AccountDetailListItem.Transaction(
+                        transactionItemData(transactionId = "t2", amount = "+$20.00", isInflow = true),
+                    ),
+                    AccountDetailListItem.DateHeader(date = "Nov 7, 2026", key = "2026-11-07"),
+                    AccountDetailListItem.Transaction(
+                        transactionItemData(transactionId = "t3", amount = "-$3.00", isInflow = false),
+                    ),
+                ),
+            )
+
+            // Test
+            val result = transformer.toLoaded(
+                account = account,
+                transactions = listOf(newer, newerSameDay, older),
+                syncState = TransactionSyncState.Idle,
+            )
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+                financialAccountFormatter.formatDetails(account)
+                dateFormatter.format(date = nov9, locale = any())
+                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any())
+                currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any())
+                dateFormatter.format(date = nov7, locale = any())
+                currencyFormatter.format(amount = 3.0, isoCurrencyCode = "USD", locale = any())
+            }
+        }
     }
 
     @Nested
@@ -262,68 +262,6 @@ class AccountDetailUiTransformerTest {
 
             // Verify
             assertEquals("Total Checking", result)
-        }
-    }
-
-    @Nested
-    inner class ToTransactionItemData {
-
-        @Test
-        fun `falls back to the account's currency and name, and marks pending`() {
-            // Setup
-            val pending = transaction(transactionId = "t1", date = nov9, amount = 12.5).copy(
-                isoCurrencyCode = null,
-                merchantName = null,
-                pending = true,
-            )
-            every {
-                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "CAD", locale = any())
-            } returns "CA$12.50"
-            val expected = transactionItemData(transactionId = "t1", amount = "-CA$12.50", isInflow = false).copy(
-                name = "COFFEE SHOP 123",
-                isPending = true,
-            )
-
-            // Test
-            val result = transformer.toTransactionItemData(transaction = pending, accountCurrencyCode = "CAD")
-
-            // Verify
-            assertEquals(expected, result)
-            verify { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "CAD", locale = any()) }
-        }
-
-        @Test
-        fun `signs money in with a plus and marks it as an inflow`() {
-            // Setup
-            every { currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any()) } returns "$20.00"
-            val expected = transactionItemData(transactionId = "t1", amount = "+$20.00", isInflow = true)
-
-            // Test
-            val result = transformer.toTransactionItemData(
-                transaction = transaction(transactionId = "t1", date = nov9, amount = -20.0),
-                accountCurrencyCode = "USD",
-            )
-
-            // Verify
-            assertEquals(expected, result)
-            verify { currencyFormatter.format(amount = 20.0, isoCurrencyCode = "USD", locale = any()) }
-        }
-
-        @Test
-        fun `signs money out with a minus`() {
-            // Setup
-            every { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) } returns "$12.50"
-            val expected = transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false)
-
-            // Test
-            val result = transformer.toTransactionItemData(
-                transaction = transaction(transactionId = "t1", date = nov9, amount = 12.5),
-                accountCurrencyCode = "USD",
-            )
-
-            // Verify
-            assertEquals(expected, result)
-            verify { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) }
         }
     }
 

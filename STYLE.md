@@ -403,6 +403,12 @@ EventsEffect(viewModel.events) { event ->
 Inject `CreamDispatchers` rather than referencing `Dispatchers` directly. See
 [docs/architecture.md](docs/architecture.md#coroutines).
 
+## Visibility
+
+Make a member `private` unless code outside its class uses it, or a framework needs it visible.
+Tests don't count: test a class through what its callers use, not through helpers made public for
+the test.
+
 ## Declaration order
 
 Order declarations alphabetically unless a more natural order adds value. This covers a file's

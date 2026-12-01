@@ -24,7 +24,7 @@ internal class InstitutionTransformer {
      * @param raw A single entry of an institution's `accounts` array.
      * @param itemId Identifier of the institution that owns this account.
      */
-    fun toFinancialAccount(
+    private fun toFinancialAccount(
         raw: Map<String, Any?>,
         itemId: String,
     ): FinancialAccount {
@@ -48,7 +48,7 @@ internal class InstitutionTransformer {
      *
      * @param raw FinancialAccount type string (e.g. "depository", "credit"), or null if absent.
      */
-    fun toFinancialAccountType(
+    private fun toFinancialAccountType(
         raw: String?,
     ): FinancialAccountType =
         when (raw?.lowercase()) {
@@ -93,7 +93,7 @@ internal class InstitutionTransformer {
      *
      * @param raw A single entry of the list-institutions `institutions` array.
      */
-    fun toLinkedInstitutionWithAccounts(
+    private fun toLinkedInstitutionWithAccounts(
         raw: Map<String, Any?>,
     ): LinkedInstitutionWithAccounts {
         val itemId = raw["itemId"] as String
@@ -131,7 +131,7 @@ internal class InstitutionTransformer {
      *
      * @param raw A single entry of the `added` or `modified` array of a sync response.
      */
-    fun toTransaction(
+    private fun toTransaction(
         raw: Map<String, Any?>,
     ): Transaction =
         Transaction(

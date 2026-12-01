@@ -30,7 +30,7 @@ class InstitutionsUiTransformer(
      *
      * @param account The account to show.
      */
-    fun toAccountItemData(
+    private fun toAccountItemData(
         account: FinancialAccount,
     ): AccountItemData {
         val balance = currencyFormatter.format(
@@ -90,7 +90,7 @@ class InstitutionsUiTransformer(
      * @param institution The institution to show.
      * @param syncState The institution's transaction sync state.
      */
-    fun toInstitutionHeaderData(
+    private fun toInstitutionHeaderData(
         institution: LinkedInstitution,
         syncState: TransactionSyncState,
     ): InstitutionHeaderData {
@@ -112,7 +112,7 @@ class InstitutionsUiTransformer(
      *
      * @param institutions Every linked institution with its accounts and sync state.
      */
-    fun toListItems(
+    private fun toListItems(
         institutions: List<InstitutionWithSyncState>,
     ): List<InstitutionsListItem> =
         institutions.flatMap { item ->
