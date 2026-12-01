@@ -1,11 +1,15 @@
 package com.lucaskivi.cream.data.repository.institution
 
+import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
+import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import com.lucaskivi.cream.institution.InstitutionLocalDataSource
 import com.lucaskivi.cream.institution.InstitutionRemoteDataSource
 import com.lucaskivi.cream.institution.model.TransactionDelta
@@ -13,31 +17,85 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
 import io.mockk.every
+import io.mockk.excludeRecords
 import io.mockk.mockk
 import io.mockk.verify
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class InstitutionRepositoryImplTest {
 
     private val local: InstitutionLocalDataSource = mockk(relaxed = true)
     private val remote: InstitutionRemoteDataSource = mockk()
+    private val testScope = TestScope()
     private val repo = InstitutionRepositoryImpl(
+        dispatchers = CreamDispatchers(
+            default = StandardTestDispatcher(testScope.testScheduler),
+        ),
         localDataSource = local,
         remoteDataSource = remote,
     )
+
+    @AfterEach
+    fun tearDown() {
+        confirmVerified(remote, local)
+    }
 
     @Nested
     inner class ClearLocalCache {
 
         @Test
-        fun `deletes all institutions locally without calling remote`() = runTest {
+        fun `cancels a running sync before deleting`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
+            val expected = NetworkResult.Success(Unit)
+
+            // Test
+            refreshAndSync()
+            val result = repo.clearLocalCache()
+            gate.complete(NetworkResult.Success(transactionDelta()))
+            runCurrent()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, result)
+            assertEquals(TransactionSyncState.Idle, state)
+            verifyRefreshed(institutions)
+            coVerify(exactly = 0) {
+                local.upsertTransactions(any())
+                local.deleteTransactions(any())
+                local.saveTransactionCursor(itemId = any(), cursor = any())
+            }
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.deleteAllInstitutions()
+            }
+        }
+
+        @Test
+        fun `deletes all institutions locally without calling remote`() = testScope.runTest {
             // Setup
             val expected = NetworkResult.Success(Unit)
 
@@ -47,11 +105,60 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { local.deleteAllInstitutions() }
-            confirmVerified(remote, local)
         }
 
         @Test
-        fun `returns failure when the local delete throws`() = runTest {
+        fun `ends a sync Idle, not Failed, when it's cancelled during a local write`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Success(delta)
+            coEvery { local.upsertTransactions(any()) } coAnswers { awaitCancellation() }
+
+            // Test
+            refreshAndSync()
+            repo.clearLocalCache()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(TransactionSyncState.Idle, state)
+            verifyRefreshed(institutions)
+            coVerify(exactly = 0) { local.saveTransactionCursor(itemId = any(), cursor = any()) }
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteAllInstitutions()
+            }
+        }
+
+        @Test
+        fun `resets a Failed item to Idle`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val error = RuntimeException("remote error")
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Failure(error)
+            val expectedBeforeClear = TransactionSyncState.Failed(error)
+
+            // Test
+            refreshAndSync()
+            val stateBeforeClear = syncStateOf("item1")
+            repo.clearLocalCache()
+            val stateAfterClear = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expectedBeforeClear, stateBeforeClear)
+            assertEquals(TransactionSyncState.Idle, stateAfterClear)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.deleteAllInstitutions()
+            }
+        }
+
+        @Test
+        fun `returns failure when the local delete throws`() = testScope.runTest {
             // Setup
             val error = RuntimeException("disk error")
             coEvery { local.deleteAllInstitutions() } throws error
@@ -63,7 +170,6 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { local.deleteAllInstitutions() }
-            confirmVerified(remote, local)
         }
     }
 
@@ -71,7 +177,7 @@ class InstitutionRepositoryImplTest {
     inner class CreateLinkToken {
 
         @Test
-        fun `delegates to remote`() = runTest {
+        fun `delegates to remote`() = testScope.runTest {
             // Setup
             val expected = NetworkResult.Success("lt-abc")
             coEvery { remote.createLinkToken() } returns expected
@@ -82,7 +188,6 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { remote.createLinkToken() }
-            confirmVerified(remote, local)
         }
     }
 
@@ -90,7 +195,7 @@ class InstitutionRepositoryImplTest {
     inner class DisconnectInstitution {
 
         @Test
-        fun `calls remote then deletes locally`() = runTest {
+        fun `calls remote then deletes locally`() = testScope.runTest {
             // Setup
             coEvery { remote.disconnectInstitution("item1") } returns NetworkResult.Success(Unit)
 
@@ -103,11 +208,10 @@ class InstitutionRepositoryImplTest {
                 remote.disconnectInstitution("item1")
                 local.deleteInstitution("item1")
             }
-            confirmVerified(remote, local)
         }
 
         @Test
-        fun `returns failure and skips local delete when remote fails`() = runTest {
+        fun `returns failure and skips local delete when remote fails`() = testScope.runTest {
             // Setup
             val error = RuntimeException("remote error")
             coEvery { remote.disconnectInstitution("item1") } returns NetworkResult.Failure(error)
@@ -119,7 +223,6 @@ class InstitutionRepositoryImplTest {
             assertInstanceOf(NetworkResult.Failure::class.java, result)
             coVerify(exactly = 0) { local.deleteInstitution(any()) }
             coVerify { remote.disconnectInstitution("item1") }
-            confirmVerified(remote, local)
         }
     }
 
@@ -127,51 +230,59 @@ class InstitutionRepositoryImplTest {
     inner class LinkInstitution {
 
         @Test
-        fun `exchanges token then refreshes institutions`() = runTest {
+        fun `refreshes once the public token is exchanged`() = testScope.runTest {
             // Setup
-            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
+            val institutions = stubInstitutions("item1")
             coEvery {
                 remote.exchangePublicToken(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
-            } returns NetworkResult.Success(institution)
-            coEvery { remote.listInstitutions() } returns NetworkResult.Success(emptyList())
+            } returns NetworkResult.Success(institutions[0])
+            coEvery {
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            } returns NetworkResult.Success(transactionDelta())
+            val expected = NetworkResult.Success(Unit)
 
             // Test
             val result = repo.linkInstitution(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
+            runCurrent()
 
             // Verify
-            assertInstanceOf(NetworkResult.Success::class.java, result)
+            assertEquals(expected, result)
             coVerify {
                 remote.exchangePublicToken(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
-                remote.listInstitutions()
-                local.upsertInstitutions(emptyList())
-                local.upsertAccounts(emptyList())
             }
-            confirmVerified(remote, local)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(any())
+                local.deleteTransactions(any())
+                local.saveTransactionCursor(itemId = "item1", cursor = any())
+            }
         }
 
         @Test
-        fun `returns failure when exchangePublicToken fails`() = runTest {
+        fun `returns failure and doesn't refresh when exchangePublicToken fails`() = testScope.runTest {
             // Setup
             val error = RuntimeException("network error")
             coEvery {
                 remote.exchangePublicToken(publicToken = any(), institutionId = any(), institutionName = any())
             } returns NetworkResult.Failure(error)
+            val expected = NetworkResult.Failure(error)
 
             // Test
             val result = repo.linkInstitution(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
+            runCurrent()
 
             // Verify
-            assertInstanceOf(NetworkResult.Failure::class.java, result)
-            assertEquals(error, (result as NetworkResult.Failure).cause)
+            assertEquals(expected, result)
             coVerify(exactly = 0) { remote.listInstitutions() }
             coVerify {
                 remote.exchangePublicToken(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
             }
-            confirmVerified(remote, local)
         }
 
         @Test
-        fun `returns failure when listInstitutions fails`() = runTest {
+        fun `returns failure when the refresh fails`() = testScope.runTest {
             // Setup
             coEvery {
                 remote.exchangePublicToken(publicToken = any(), institutionId = any(), institutionName = any())
@@ -180,17 +291,18 @@ class InstitutionRepositoryImplTest {
             )
             val error = RuntimeException("server error")
             coEvery { remote.listInstitutions() } returns NetworkResult.Failure(error)
+            val expected = NetworkResult.Failure(error)
 
             // Test
             val result = repo.linkInstitution(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
+            runCurrent()
 
             // Verify
-            assertInstanceOf(NetworkResult.Failure::class.java, result)
+            assertEquals(expected, result)
             coVerify {
                 remote.exchangePublicToken(publicToken = "tok", institutionId = "ins_3", institutionName = "Chase")
                 remote.listInstitutions()
             }
-            confirmVerified(remote, local)
         }
     }
 
@@ -198,7 +310,7 @@ class InstitutionRepositoryImplTest {
     inner class ObserveAccount {
 
         @Test
-        fun `delegates to local`() = runTest {
+        fun `delegates to local`() = testScope.runTest {
             // Setup
             val account = financialAccount()
             every { local.observeAccount("acc1") } returns flowOf(account)
@@ -211,7 +323,6 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(account, observed)
             verify { local.observeAccount("acc1") }
-            confirmVerified(remote, local)
         }
     }
 
@@ -219,24 +330,58 @@ class InstitutionRepositoryImplTest {
     inner class ObserveInstitutionsWithAccounts {
 
         @Test
-        fun `delegates to local`() = runTest {
+        fun `pairs each institution with its live sync state`() = testScope.runTest {
             // Setup
-            val institution = LinkedInstitutionWithAccounts(
-                accounts = emptyList(),
-                institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1"),
+            val chase = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
+            val amex = LinkedInstitution(institutionId = "ins_10", institutionName = "Amex", itemId = "item2")
+            val accounts = listOf(financialAccount())
+            every { local.observeInstitutionsWithAccounts() } returns flowOf(
+                listOf(
+                    LinkedInstitutionWithAccounts(accounts = accounts, institution = chase),
+                    LinkedInstitutionWithAccounts(accounts = emptyList(), institution = amex),
+                ),
             )
-            val institutions = listOf(institution)
-            every { local.observeInstitutionsWithAccounts() } returns flowOf(institutions)
+            val emissions = mutableListOf<List<InstitutionWithSyncState>>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                repo
+                    .observeInstitutionsWithAccounts()
+                    .toList(emissions)
+            }
+            val institutions = stubInstitutions("item1")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
+            val expected = listOf(
+                TransactionSyncState.Idle,
+                TransactionSyncState.Syncing,
+                TransactionSyncState.Idle,
+            ).map { chaseState ->
+                listOf(
+                    InstitutionWithSyncState(accounts = accounts, institution = chase, syncState = chaseState),
+                    InstitutionWithSyncState(
+                        accounts = emptyList(),
+                        institution = amex,
+                        syncState = TransactionSyncState.Idle,
+                    ),
+                )
+            }
 
             // Test
-            val observed = repo
-                .observeInstitutionsWithAccounts()
-                .first()
+            refreshAndSync()
+            gate.complete(NetworkResult.Success(delta))
+            runCurrent()
 
             // Verify
-            assertEquals(institutions, observed)
-            verify { local.observeInstitutionsWithAccounts() }
-            confirmVerified(remote, local)
+            assertEquals(expected, emissions)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.observeInstitutionsWithAccounts()
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
+            }
         }
     }
 
@@ -244,10 +389,12 @@ class InstitutionRepositoryImplTest {
     inner class ObserveTransactions {
 
         @Test
-        fun `delegates to local`() = runTest {
+        fun `is Idle when the account doesn't exist`() = testScope.runTest {
             // Setup
             val transactions = listOf(transaction())
+            every { local.observeAccount("acc1") } returns flowOf(null)
             every { local.observeTransactions("acc1") } returns flowOf(transactions)
+            val expected = TransactionsWithSyncState(syncState = TransactionSyncState.Idle, transactions = transactions)
 
             // Test
             val observed = repo
@@ -255,9 +402,46 @@ class InstitutionRepositoryImplTest {
                 .first()
 
             // Verify
-            assertEquals(transactions, observed)
-            verify { local.observeTransactions("acc1") }
-            confirmVerified(remote, local)
+            assertEquals(expected, observed)
+            verify {
+                local.observeAccount("acc1")
+                local.observeTransactions("acc1")
+            }
+        }
+
+        @Test
+        fun `pairs the transactions with the account's institution's live sync state`() = testScope.runTest {
+            // Setup
+            val transactions = listOf(transaction())
+            every { local.observeAccount("acc1") } returns flowOf(financialAccount())
+            every { local.observeTransactions("acc1") } returns flowOf(transactions)
+            val emissions = mutableListOf<TransactionsWithSyncState>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                repo
+                    .observeTransactions("acc1")
+                    .toList(emissions)
+            }
+            val institutions = stubInstitutions("item1")
+            val error = RuntimeException("remote error")
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Failure(error)
+            val expected = listOf(
+                TransactionSyncState.Idle,
+                TransactionSyncState.Syncing,
+                TransactionSyncState.Failed(error),
+            ).map { syncState -> TransactionsWithSyncState(syncState = syncState, transactions = transactions) }
+
+            // Test
+            refreshAndSync()
+
+            // Verify
+            assertEquals(expected, emissions)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.observeAccount("acc1")
+                local.observeTransactions("acc1")
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
         }
     }
 
@@ -265,50 +449,133 @@ class InstitutionRepositoryImplTest {
     inner class RefreshInstitutions {
 
         @Test
-        fun `returns failure when remote fails`() = runTest {
+        fun `doesn't start a second sync of an institution that's still syncing`() = testScope.runTest {
             // Setup
-            val error = RuntimeException("remote error")
-            coEvery { remote.listInstitutions() } returns NetworkResult.Failure(error)
+            val institutions = stubInstitutions("item1")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
 
             // Test
-            val result = repo.refreshInstitutions()
+            refreshAndSync()
+            refreshAndSync()
+            gate.complete(NetworkResult.Success(delta))
+            runCurrent()
 
             // Verify
-            assertInstanceOf(NetworkResult.Failure::class.java, result)
-            coVerify(exactly = 0) { local.upsertInstitutions(any()) }
-            coVerify { remote.listInstitutions() }
-            confirmVerified(remote, local)
-        }
-
-        @Test
-        fun `upserts institutions and accounts from remote`() = runTest {
-            // Setup
-            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
-            val accounts = listOf(financialAccount())
-            val institutions = listOf(LinkedInstitutionWithAccounts(accounts = accounts, institution = institution))
-            coEvery { remote.listInstitutions() } returns NetworkResult.Success(institutions)
-
-            // Test
-            val result = repo.refreshInstitutions()
-
-            // Verify
-            assertInstanceOf(NetworkResult.Success::class.java, result)
-            coVerify {
-                remote.listInstitutions()
-                local.upsertInstitutions(listOf(institution))
-                local.upsertAccounts(accounts)
+            verifyRefreshed(
+                institutions = institutions,
+                times = 2,
+            )
+            coVerify(exactly = 1) {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
             }
-            confirmVerified(remote, local)
         }
-    }
-
-    @Nested
-    inner class SyncTransactions {
 
         @Test
-        fun `passes null cursor on first sync`() = runTest {
+        fun `leaves the item Failed and skips local writes when the remote sync fails`() = testScope.runTest {
             // Setup
-            coEvery { local.getTransactionCursor("item1") } returns null
+            val institutions = stubInstitutions("item1")
+            val error = RuntimeException("remote error")
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Failure(error)
+            val expected = TransactionSyncState.Failed(error)
+
+            // Test
+            refreshAndSync()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, state)
+            verifyRefreshed(institutions)
+            coVerify(exactly = 0) {
+                local.upsertTransactions(any())
+                local.deleteTransactions(any())
+                local.saveTransactionCursor(itemId = any(), cursor = any())
+            }
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
+        }
+
+        @Test
+        fun `leaves the item Failed when a local write throws`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val error = IllegalStateException("constraint failed")
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Success(delta)
+            coEvery { local.upsertTransactions(any()) } throws error
+            val expected = TransactionSyncState.Failed(error)
+
+            // Test
+            refreshAndSync()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, state)
+            verifyRefreshed(institutions)
+            coVerify(exactly = 0) { local.saveTransactionCursor(itemId = any(), cursor = any()) }
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+            }
+        }
+
+        @Test
+        fun `leaves the item Failed when saving the cursor throws`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val error = IllegalStateException("disk full")
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Success(delta)
+            coEvery { local.saveTransactionCursor(itemId = any(), cursor = any()) } throws error
+            val expected = TransactionSyncState.Failed(error)
+
+            // Test
+            refreshAndSync()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, state)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
+            }
+        }
+
+        @Test
+        fun `leaves the item Failed without a remote sync when the cursor read throws`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val error = IllegalStateException("disk error")
+            coEvery { local.getTransactionCursor("item1") } throws error
+            val expected = TransactionSyncState.Failed(error)
+
+            // Test
+            refreshAndSync()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, state)
+            verifyRefreshed(institutions)
+            coVerify(exactly = 0) { remote.syncTransactions(itemId = any(), cursor = any()) }
+            coVerify { local.getTransactionCursor("item1") }
+        }
+
+        @Test
+        fun `passes a null cursor on an institution's first sync`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
             val delta = TransactionDelta(
                 added = emptyList(),
                 modified = emptyList(),
@@ -318,9 +585,10 @@ class InstitutionRepositoryImplTest {
             coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Success(delta)
 
             // Test
-            repo.syncTransactions("item1")
+            refreshAndSync()
 
             // Verify
+            verifyRefreshed(institutions)
             coVerify {
                 local.getTransactionCursor("item1")
                 remote.syncTransactions(itemId = "item1", cursor = null)
@@ -328,12 +596,12 @@ class InstitutionRepositoryImplTest {
                 local.deleteTransactions(delta.removedIds)
                 local.saveTransactionCursor(itemId = "item1", cursor = "cursor-first")
             }
-            confirmVerified(remote, local)
         }
 
         @Test
-        fun `reads cursor, applies delta, saves new cursor`() = runTest {
+        fun `reads the cursor, applies the delta, and saves the new cursor`() = testScope.runTest {
             // Setup
+            val institutions = stubInstitutions("item1")
             coEvery { local.getTransactionCursor("item1") } returns "cursor-old"
             val delta = TransactionDelta(
                 added = listOf(transaction(id = "tx1")),
@@ -346,10 +614,10 @@ class InstitutionRepositoryImplTest {
             } returns NetworkResult.Success(delta)
 
             // Test
-            val result = repo.syncTransactions("item1")
+            refreshAndSync()
 
             // Verify
-            assertInstanceOf(NetworkResult.Success::class.java, result)
+            verifyRefreshed(institutions)
             coVerify {
                 local.getTransactionCursor("item1")
                 remote.syncTransactions(itemId = "item1", cursor = "cursor-old")
@@ -357,36 +625,274 @@ class InstitutionRepositoryImplTest {
                 local.deleteTransactions(delta.removedIds)
                 local.saveTransactionCursor(itemId = "item1", cursor = "cursor-new")
             }
-            confirmVerified(remote, local)
         }
 
         @Test
-        fun `returns failure and skips local writes when remote fails`() = runTest {
+        fun `returns failure and doesn't sync when remote fails`() = testScope.runTest {
             // Setup
             val error = RuntimeException("remote error")
-            coEvery { local.getTransactionCursor("item1") } returns null
-            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Failure(error)
+            coEvery { remote.listInstitutions() } returns NetworkResult.Failure(error)
 
             // Test
-            val result = repo.syncTransactions("item1")
+            val result = refreshAndSync()
 
             // Verify
             assertInstanceOf(NetworkResult.Failure::class.java, result)
             coVerify(exactly = 0) {
-                local.upsertTransactions(any())
-                local.deleteTransactions(any())
-                local.saveTransactionCursor(itemId = any(), cursor = any())
+                local.upsertInstitutions(any())
+                remote.syncTransactions(itemId = any(), cursor = any())
             }
+            coVerify { remote.listInstitutions() }
+        }
+
+        @Test
+        fun `returns success while the syncs it started are still running`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
+            val expected = NetworkResult.Success(Unit)
+
+            // Test
+            val result = refreshAndSync()
+            val state = syncStateOf("item1")
+
+            // Verify
+            assertEquals(expected, result)
+            assertEquals(TransactionSyncState.Syncing, state)
+            verifyRefreshed(institutions)
             coVerify {
                 local.getTransactionCursor("item1")
                 remote.syncTransactions(itemId = "item1", cursor = null)
             }
-            confirmVerified(remote, local)
         }
+
+        @Test
+        fun `starts a fresh sync once the previous one has ended`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1")
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Success(delta)
+
+            // Test
+            refreshAndSync()
+            refreshAndSync()
+
+            // Verify
+            verifyRefreshed(
+                institutions = institutions,
+                times = 2,
+            )
+            coVerify(exactly = 2) {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
+            }
+        }
+
+        @Test
+        fun `syncs every listed institution`() = testScope.runTest {
+            // Setup
+            val institutions = stubInstitutions("item1", "item2")
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = any(), cursor = null) } returns NetworkResult.Success(delta)
+
+            // Test
+            refreshAndSync()
+
+            // Verify
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
+                local.getTransactionCursor("item2")
+                remote.syncTransactions(itemId = "item2", cursor = null)
+                local.saveTransactionCursor(itemId = "item2", cursor = delta.nextCursor)
+            }
+            coVerify(exactly = 2) {
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+            }
+        }
+
+        @Test
+        fun `upserts institutions and accounts from remote`() = testScope.runTest {
+            // Setup
+            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
+            val accounts = listOf(financialAccount())
+            val institutions = listOf(LinkedInstitutionWithAccounts(accounts = accounts, institution = institution))
+            coEvery { remote.listInstitutions() } returns NetworkResult.Success(institutions)
+            coEvery { local.getTransactionCursor("item1") } returns null
+            coEvery {
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            } returns NetworkResult.Failure(RuntimeException())
+
+            // Test
+            val result = refreshAndSync()
+
+            // Verify
+            assertInstanceOf(NetworkResult.Success::class.java, result)
+            coVerify {
+                remote.listInstitutions()
+                local.upsertInstitutions(listOf(institution))
+                local.upsertAccounts(accounts)
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
+        }
+    }
+
+    @Nested
+    inner class TransactionSyncStates {
+
+        @Test
+        fun `emits Idle for an item that hasn't synced`() = testScope.runTest {
+            // Test
+            val state = syncStateOf("unknown")
+
+            // Verify
+            assertEquals(TransactionSyncState.Idle, state)
+        }
+
+        @Test
+        fun `is Failed with the remote's cause after a sync fails`() = testScope.runTest {
+            // Setup
+            val states = collectSyncStates("item1")
+            val institutions = stubInstitutions("item1")
+            val error = RuntimeException("remote error")
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } returns NetworkResult.Failure(error)
+            val expected = listOf(
+                TransactionSyncState.Idle,
+                TransactionSyncState.Syncing,
+                TransactionSyncState.Failed(error),
+            )
+
+            // Test
+            refreshAndSync()
+
+            // Verify
+            assertEquals(expected, states)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
+        }
+
+        @Test
+        fun `is Syncing while a sync runs, then Idle after it succeeds`() = testScope.runTest {
+            // Setup
+            val states = collectSyncStates("item1")
+            val institutions = stubInstitutions("item1")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
+            val delta = transactionDelta()
+            val expectedWhileSyncing = listOf(TransactionSyncState.Idle, TransactionSyncState.Syncing)
+            val expected = expectedWhileSyncing + TransactionSyncState.Idle
+
+            // Test
+            refreshAndSync()
+            val statesWhileSyncing = states.toList()
+            gate.complete(NetworkResult.Success(delta))
+            runCurrent()
+
+            // Verify
+            assertEquals(expectedWhileSyncing, statesWhileSyncing)
+            assertEquals(expected, states)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item1", cursor = delta.nextCursor)
+            }
+        }
+
+        @Test
+        fun `reports each item's state independently`() = testScope.runTest {
+            // Setup
+            val itemTwoStates = collectSyncStates("item2")
+            val institutions = stubInstitutions("item1", "item2")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            val delta = transactionDelta()
+            coEvery { remote.syncTransactions(itemId = "item1", cursor = null) } coAnswers { gate.await() }
+            coEvery { remote.syncTransactions(itemId = "item2", cursor = null) } returns NetworkResult.Success(delta)
+            val expectedItemTwoStates = listOf(
+                TransactionSyncState.Idle,
+                TransactionSyncState.Syncing,
+                TransactionSyncState.Idle,
+            )
+
+            // Test
+            refreshAndSync()
+            val itemOneState = syncStateOf("item1")
+
+            // Verify
+            assertEquals(TransactionSyncState.Syncing, itemOneState)
+            assertEquals(expectedItemTwoStates, itemTwoStates)
+            verifyRefreshed(institutions)
+            coVerify {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+                local.getTransactionCursor("item2")
+                remote.syncTransactions(itemId = "item2", cursor = null)
+                local.upsertTransactions(delta.added + delta.modified)
+                local.deleteTransactions(delta.removedIds)
+                local.saveTransactionCursor(itemId = "item2", cursor = delta.nextCursor)
+            }
+        }
+
+        @Test
+        fun `resets from Failed to Syncing when a new sync starts`() = testScope.runTest {
+            // Setup
+            val states = collectSyncStates("item1")
+            val institutions = stubInstitutions("item1")
+            val error = RuntimeException("remote error")
+            val gate = CompletableDeferred<NetworkResult<TransactionDelta>>()
+            coEvery {
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            } returns NetworkResult.Failure(error) coAndThen { gate.await() }
+            val expected = listOf(
+                TransactionSyncState.Idle,
+                TransactionSyncState.Syncing,
+                TransactionSyncState.Failed(error),
+                TransactionSyncState.Syncing,
+            )
+
+            // Test
+            refreshAndSync()
+            refreshAndSync()
+
+            // Verify
+            assertEquals(expected, states)
+            verifyRefreshed(
+                institutions = institutions,
+                times = 2,
+            )
+            coVerify(exactly = 2) {
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
+        }
+    }
+
+    private fun TestScope.collectSyncStates(
+        itemId: String,
+    ): List<TransactionSyncState> {
+        val states = mutableListOf<TransactionSyncState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            observeSyncState(itemId).toList(states)
+        }
+        return states
     }
 
     private fun financialAccount(
         id: String = "acc1",
+        itemId: String = "item1",
     ): FinancialAccount =
         FinancialAccount(
             accountId = id,
@@ -394,11 +900,73 @@ class InstitutionRepositoryImplTest {
             balanceCurrent = null,
             displayName = "Checking",
             isoCurrencyCode = null,
-            itemId = "item1",
+            itemId = itemId,
             mask = null,
             subtype = null,
             type = FinancialAccountType.DEPOSITORY,
         )
+
+    /**
+     * Returns the sync state of [itemId] as [InstitutionRepositoryImpl.observeTransactions] emits
+     * it for an account of that institution. The local reads this stubs are left out of
+     * verification.
+     */
+    private fun observeSyncState(
+        itemId: String,
+    ): Flow<TransactionSyncState> {
+        val account = financialAccount(
+            id = "acc-$itemId",
+            itemId = itemId,
+        )
+        every { local.observeAccount(account.accountId) } returns flowOf(account)
+        every { local.observeTransactions(account.accountId) } returns flowOf(emptyList())
+        excludeRecords {
+            local.observeAccount(any())
+            local.observeTransactions(any())
+        }
+        return repo
+            .observeTransactions(account.accountId)
+            .map { it.syncState }
+    }
+
+    /**
+     * Refreshes the institutions, then runs the syncs that starts until they finish or suspend.
+     */
+    private suspend fun TestScope.refreshAndSync(): NetworkResult<Unit> {
+        val result = repo.refreshInstitutions()
+        runCurrent()
+        return result
+    }
+
+    /**
+     * Stubs the remote institution list with an account-less institution for each of
+     * [itemIds], none of which has synced before.
+     */
+    private fun stubInstitutions(
+        vararg itemIds: String,
+    ): List<LinkedInstitution> {
+        val institutions = itemIds.map { itemId ->
+            LinkedInstitution(
+                institutionId = "ins-$itemId",
+                institutionName = "Bank",
+                itemId = itemId,
+            )
+        }
+        val withAccounts = institutions.map { institution ->
+            LinkedInstitutionWithAccounts(
+                accounts = emptyList(),
+                institution = institution,
+            )
+        }
+        coEvery { remote.listInstitutions() } returns NetworkResult.Success(withAccounts)
+        coEvery { local.getTransactionCursor(any()) } returns null
+        return institutions
+    }
+
+    private suspend fun syncStateOf(
+        itemId: String,
+    ): TransactionSyncState =
+        observeSyncState(itemId).first()
 
     private fun transaction(
         id: String = "tx1",
@@ -414,4 +982,26 @@ class InstitutionRepositoryImplTest {
             pending = false,
             transactionId = id,
         )
+
+    private fun transactionDelta(): TransactionDelta =
+        TransactionDelta(
+            added = listOf(transaction(id = "tx1")),
+            modified = listOf(transaction(id = "tx2")),
+            nextCursor = "cursor-new",
+            removedIds = listOf("tx3"),
+        )
+
+    /**
+     * Verifies [institutions] were fetched and written [times] times.
+     */
+    private fun verifyRefreshed(
+        institutions: List<LinkedInstitution>,
+        times: Int = 1,
+    ) {
+        coVerify(exactly = times) {
+            remote.listInstitutions()
+            local.upsertInstitutions(institutions)
+            local.upsertAccounts(emptyList())
+        }
+    }
 }

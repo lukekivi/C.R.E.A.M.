@@ -5,13 +5,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -167,7 +171,7 @@ data class AccountItemData(
 )
 
 /**
- * An institution's name and an overflow menu offering Disconnect.
+ * An institution's name, its transaction sync status, and an overflow menu offering Disconnect.
  *
  * @param data What the header shows.
  * @param onDisconnect Called when the user chooses Disconnect.
@@ -188,12 +192,14 @@ private fun InstitutionHeader(
                 bottom = 4.dp,
             ),
     ) {
-        Text(
-            text = data.name,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = data.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            SyncStatusLine(data.syncStatus)
+        }
         Box {
             IconButton(onClick = { isMenuOpen = true }) {
                 Icon(
@@ -223,9 +229,68 @@ private fun InstitutionHeader(
  * @property institution Payload handed back through `onDisconnect`; never read for display.
  * @property itemId Stable identifier of the institution.
  * @property name Name of the institution (e.g. "Chase").
+ * @property syncStatus Where the institution's transaction sync stands.
  */
 data class InstitutionHeaderData(
     val institution: LinkedInstitution,
     val itemId: String,
     val name: String,
+    val syncStatus: InstitutionSyncStatus,
 )
+
+/**
+ * Where an institution's transaction sync stands, as its header shows it.
+ */
+enum class InstitutionSyncStatus {
+
+    /**
+     * The last sync failed.
+     */
+    Failed,
+
+    /**
+     * No sync is running and the last one didn't fail. Nothing is shown.
+     */
+    Idle,
+
+    /**
+     * A sync is running.
+     */
+    Syncing,
+}
+
+/**
+ * A small status line for an institution's transaction sync: a spinner while syncing, a quiet
+ * error line after a failed sync, and nothing when idle.
+ *
+ * @param syncStatus Where the institution's transaction sync stands.
+ */
+@Composable
+private fun SyncStatusLine(
+    syncStatus: InstitutionSyncStatus,
+) {
+    when (syncStatus) {
+        InstitutionSyncStatus.Idle -> Unit
+        InstitutionSyncStatus.Syncing -> {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(12.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Syncing transactions…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        InstitutionSyncStatus.Failed -> {
+            Text(
+                text = "Couldn't sync transactions",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}

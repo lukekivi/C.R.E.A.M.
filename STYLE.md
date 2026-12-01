@@ -398,6 +398,11 @@ EventsEffect(viewModel.events) { event ->
 - A composable's `*Data` type stays in the composable's file.
 - A screen's UI transformer stays in the screen package.
 
+## Coroutines
+
+Inject `CreamDispatchers` rather than referencing `Dispatchers` directly. See
+[docs/architecture.md](docs/architecture.md#coroutines).
+
 ## Declaration order
 
 Order declarations alphabetically unless a more natural order adds value. This covers a file's

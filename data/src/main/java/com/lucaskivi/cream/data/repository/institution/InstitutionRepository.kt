@@ -2,8 +2,9 @@ package com.lucaskivi.cream.data.repository.institution
 
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
-import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
+import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -17,6 +18,9 @@ interface InstitutionRepository {
     /**
      * Clears all locally cached institution data. The backend is untouched: linked
      * institutions stay linked and repopulate on the next refresh.
+     *
+     * Every running transaction sync is cancelled first, so none can write data back afterwards.
+     * Then every institution's sync state resets to [TransactionSyncState.Idle].
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -44,14 +48,14 @@ interface InstitutionRepository {
     ): NetworkResult<Unit>
 
     /**
-     * Completes the institution-linking flow and refreshes the local cache. Exchanges
-     * [publicToken] with the backend, then fetches the updated institution and account list.
+     * Completes the institution-linking flow by exchanging [publicToken] with the backend, then
+     * calling [refreshInstitutions].
      *
      * @param publicToken One-time token produced at the end of the link UI flow.
      * @param institutionId Provider's identifier for the institution the user selected.
      * @param institutionName Human-readable name of the institution the user selected.
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if either the
-     *   token exchange or the subsequent institution fetch fails.
+     *   token exchange or the refresh fails.
      */
     suspend fun linkInstitution(
         publicToken: String,
@@ -70,39 +74,41 @@ interface InstitutionRepository {
     ): Flow<FinancialAccount?>
 
     /**
-     * Emits the full list of linked institutions, each paired with its financial accounts.
-     * Re-emits whenever any institution or account row changes locally.
+     * Emits the full list of linked institutions, each with its financial accounts and
+     * transaction sync state. Re-emits whenever any institution or account row changes locally,
+     * or any institution's sync state changes.
      */
-    fun observeInstitutionsWithAccounts(): Flow<List<LinkedInstitutionWithAccounts>>
+    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>>
 
     /**
-     * Emits all transactions for [accountId], ordered newest-first. Re-emits whenever any
-     * transaction for that account changes locally.
+     * Emits all transactions for [accountId], ordered newest-first, with the transaction sync
+     * state of the account's institution. Re-emits whenever any transaction for that account
+     * changes locally, or the institution's sync state changes.
+     *
+     * The sync state is [TransactionSyncState.Syncing] while a sync of the institution is in
+     * flight. When it ends the state becomes [TransactionSyncState.Idle] on success or
+     * cancellation, or [TransactionSyncState.Failed] on failure. An institution that hasn't synced since launch
+     * is [TransactionSyncState.Idle], and [clearLocalCache] resets every institution to
+     * [TransactionSyncState.Idle]. The state is always [TransactionSyncState.Idle] if
+     * [accountId] doesn't exist when collection starts.
      *
      * @param accountId The account whose transactions to observe.
      */
     fun observeTransactions(
         accountId: String,
-    ): Flow<List<Transaction>>
+    ): Flow<TransactionsWithSyncState>
 
     /**
      * Fetches the full institution and account list from the backend and writes it to the
-     * local cache. Does not affect stored transaction cursors or transactions.
+     * local cache, then syncs every institution's transactions in the background.
      *
-     * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the remote
-     *   call fails.
+     * The syncs outlive the caller and aren't awaited. Their progress and outcome are reported
+     * only through the sync state that [observeInstitutionsWithAccounts] and
+     * [observeTransactions] emit. At most one sync runs per institution: an institution already
+     * syncing isn't synced again.
+     *
+     * @return [NetworkResult.Success] once the list is written, or [NetworkResult.Failure] if
+     *   the remote call fails.
      */
     suspend fun refreshInstitutions(): NetworkResult<Unit>
-
-    /**
-     * Fetches incremental transaction changes for [itemId] from the backend and applies them
-     * to the local cache. Uses the stored cursor from the previous sync; passes null on first sync.
-     *
-     * @param itemId Identifier of the institution to sync.
-     * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the remote
-     *   call fails. The local cache is only mutated on success.
-     */
-    suspend fun syncTransactions(
-        itemId: String,
-    ): NetworkResult<Unit>
 }

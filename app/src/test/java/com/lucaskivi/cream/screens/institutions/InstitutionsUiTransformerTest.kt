@@ -2,10 +2,12 @@ package com.lucaskivi.cream.screens.institutions
 
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.screens.institutions.components.AccountItemData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionHeaderData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionSyncStatus
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsListItem
@@ -23,7 +25,12 @@ import org.junit.jupiter.api.Test
 class InstitutionsUiTransformerTest {
 
     private val chase = LinkedInstitution(institutionId = "ins_1", institutionName = "Chase", itemId = "item1")
-    private val chaseHeader = InstitutionHeaderData(institution = chase, itemId = "item1", name = "Chase")
+    private val chaseHeader = InstitutionHeaderData(
+        institution = chase,
+        itemId = "item1",
+        name = "Chase",
+        syncStatus = InstitutionSyncStatus.Idle,
+    )
     private val checking = FinancialAccount(
         accountId = "acc1",
         balanceAvailable = null,
@@ -117,9 +124,10 @@ class InstitutionsUiTransformerTest {
                 currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
             } returns "$1,234.50"
             every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
-            val institutionWithAccounts = LinkedInstitutionWithAccounts(
+            val institution = InstitutionWithSyncState(
                 accounts = listOf(checking),
                 institution = chase,
+                syncState = TransactionSyncState.Idle,
             )
             val expected = InstitutionsContentData.Loaded(
                 listOf(
@@ -130,7 +138,7 @@ class InstitutionsUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toContent(listOf(institutionWithAccounts))
+            val result = transformer.toContent(listOf(institution))
 
             // Verify
             assertEquals(expected, result)
@@ -158,9 +166,33 @@ class InstitutionsUiTransformerTest {
     inner class ToInstitutionHeaderData {
 
         @Test
+        fun `shows a failed sync as failed`() {
+            // Setup
+            val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
+
+            // Test
+            val result = transformer.toInstitutionHeaderData(institution = chase, syncState = failed)
+
+            // Verify
+            assertEquals(InstitutionSyncStatus.Failed, result.syncStatus)
+        }
+
+        @Test
+        fun `shows a running sync as syncing`() {
+            // Test
+            val result = transformer.toInstitutionHeaderData(
+                institution = chase,
+                syncState = TransactionSyncState.Syncing,
+            )
+
+            // Verify
+            assertEquals(InstitutionSyncStatus.Syncing, result.syncStatus)
+        }
+
+        @Test
         fun `shows the institution's name and carries it as the payload`() {
             // Test
-            val result = transformer.toInstitutionHeaderData(chase)
+            val result = transformer.toInstitutionHeaderData(institution = chase, syncState = TransactionSyncState.Idle)
 
             // Verify
             assertEquals(chaseHeader, result)
@@ -171,17 +203,30 @@ class InstitutionsUiTransformerTest {
     inner class ToListItems {
 
         @Test
-        fun `shows each institution's header, accounts, and divider in order`() {
+        fun `shows each institution's header with its sync status, accounts, and divider in order`() {
             // Setup
             every {
                 currencyFormatter.format(amount = 1234.5, isoCurrencyCode = "USD", locale = any())
             } returns "$1,234.50"
             every { financialAccountFormatter.formatDetails(checking) } returns "•••• 1234 · Depository"
             val amex = LinkedInstitution(institutionId = "ins_2", institutionName = "Amex", itemId = "item2")
-            val amexHeader = InstitutionHeaderData(institution = amex, itemId = "item2", name = "Amex")
+            val amexHeader = InstitutionHeaderData(
+                institution = amex,
+                itemId = "item2",
+                name = "Amex",
+                syncStatus = InstitutionSyncStatus.Syncing,
+            )
             val institutions = listOf(
-                LinkedInstitutionWithAccounts(accounts = listOf(checking), institution = chase),
-                LinkedInstitutionWithAccounts(accounts = emptyList(), institution = amex),
+                InstitutionWithSyncState(
+                    accounts = listOf(checking),
+                    institution = chase,
+                    syncState = TransactionSyncState.Idle,
+                ),
+                InstitutionWithSyncState(
+                    accounts = emptyList(),
+                    institution = amex,
+                    syncState = TransactionSyncState.Syncing,
+                ),
             )
             val expected = listOf(
                 InstitutionsListItem.Header(chaseHeader),

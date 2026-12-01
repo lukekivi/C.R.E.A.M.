@@ -1,30 +1,77 @@
 package com.lucaskivi.cream.data.repository.institution
 
+import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.catching
 import com.lucaskivi.cream.core.flatMap
 import com.lucaskivi.cream.core.map
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
-import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
+import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import com.lucaskivi.cream.institution.InstitutionLocalDataSource
 import com.lucaskivi.cream.institution.InstitutionRemoteDataSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 
 /**
  * Production implementation of [InstitutionRepository].
  *
+ * @param dispatchers Dispatchers to run transaction syncs on.
  * @param localDataSource Source for on-device cached institution data.
  * @param remoteDataSource Source for network-fetched institution data.
  */
 class InstitutionRepositoryImpl(
+    dispatchers: CreamDispatchers,
     private val localDataSource: InstitutionLocalDataSource,
     private val remoteDataSource: InstitutionRemoteDataSource,
 ) : InstitutionRepository {
 
-    override suspend fun clearLocalCache(): NetworkResult<Unit> =
-        catching { localDataSource.deleteAllInstitutions() }
+    /**
+     * The sync currently running for each item id. At most one runs per item, so two
+     * read-cursor → apply → save-cursor sequences never interleave. Guarded by its own lock.
+     */
+    private val inFlightSyncs = HashMap<String, Deferred<NetworkResult<Unit>>>()
+
+    /**
+     * Runs every transaction sync, so a sync outlives the screen that started it. A supervisor,
+     * so one failed sync doesn't cancel the others.
+     */
+    private val coroutineScope = CoroutineScope(SupervisorJob() + dispatchers.default)
+
+    /**
+     * Sync state per item id. An absent item is [TransactionSyncState.Idle], so idle items are
+     * removed rather than stored.
+     */
+    private val syncStates = MutableStateFlow<Map<String, TransactionSyncState>>(emptyMap())
+
+    override suspend fun clearLocalCache(): NetworkResult<Unit> {
+        // Cancel before deleting, so a sync finishing late can't write the previous user's
+        // transactions back.
+        coroutineScope.coroutineContext.job.children
+            .toList()
+            .forEach { it.cancelAndJoin() }
+        syncStates.value = emptyMap()
+        return catching { localDataSource.deleteAllInstitutions() }
+    }
 
     override suspend fun createLinkToken(): NetworkResult<String> =
         remoteDataSource.createLinkToken()
@@ -35,6 +82,70 @@ class InstitutionRepositoryImpl(
         remoteDataSource
             .disconnectInstitution(itemId)
             .onSuccess { localDataSource.deleteInstitution(itemId) }
+
+    /**
+     * Fetches the transaction delta since the stored cursor and applies it locally. Never throws
+     * except on cancellation: syncs run in the background, where an uncaught throw would
+     * crash the app.
+     *
+     * @param itemId Identifier of the institution to sync.
+     */
+    private suspend fun fetchAndApplyTransactions(
+        itemId: String,
+    ): NetworkResult<Unit> =
+        catching { localDataSource.getTransactionCursor(itemId) }
+            .flatMap { cursor ->
+                remoteDataSource.syncTransactions(
+                    itemId = itemId,
+                    cursor = cursor,
+                )
+            }
+            .flatMap { delta ->
+                catching {
+                    localDataSource.upsertTransactions(delta.added + delta.modified)
+                    localDataSource.deleteTransactions(delta.removedIds)
+                    localDataSource.saveTransactionCursor(
+                        itemId = itemId,
+                        cursor = delta.nextCursor,
+                    )
+                }
+            }
+
+    /**
+     * Records [sync] of [itemId] ending: the next call starts a fresh sync, and the item becomes
+     * [TransactionSyncState.Idle] on success or cancellation, or [TransactionSyncState.Failed]
+     * on a failed result or an unexpected throw.
+     *
+     * @param itemId Identifier of the institution whose sync ended.
+     * @param sync The sync that ended.
+     * @param cause Why the sync was cancelled or threw, or null if it completed normally.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun finishSync(
+        itemId: String,
+        sync: Deferred<NetworkResult<Unit>>,
+        cause: Throwable?,
+    ) {
+        synchronized(inFlightSyncs) {
+            inFlightSyncs.remove(itemId)
+            val outcome = when (cause) {
+                null -> {
+                    sync
+                        .getCompleted()
+                        .toSyncOutcome()
+                }
+                is CancellationException -> TransactionSyncState.Idle
+                else -> TransactionSyncState.Failed(cause)
+            }
+            syncStates.update { states ->
+                if (outcome == TransactionSyncState.Idle) {
+                    states - itemId
+                } else {
+                    states + (itemId to outcome)
+                }
+            }
+        }
+    }
 
     override suspend fun linkInstitution(
         publicToken: String,
@@ -54,13 +165,45 @@ class InstitutionRepositoryImpl(
     ): Flow<FinancialAccount?> =
         localDataSource.observeAccount(accountId)
 
-    override fun observeInstitutionsWithAccounts(): Flow<List<LinkedInstitutionWithAccounts>> =
-        localDataSource.observeInstitutionsWithAccounts()
+    override fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>> =
+        combine(
+            flow = localDataSource.observeInstitutionsWithAccounts(),
+            flow2 = syncStates,
+        ) { institutions, states ->
+            institutions.map { linked ->
+                InstitutionWithSyncState(
+                    accounts = linked.accounts,
+                    institution = linked.institution,
+                    syncState = states.syncStateOf(linked.institution.itemId),
+                )
+            }
+        }.distinctUntilChanged()
 
     override fun observeTransactions(
         accountId: String,
-    ): Flow<List<Transaction>> =
-        localDataSource.observeTransactions(accountId)
+    ): Flow<TransactionsWithSyncState> =
+        flow {
+            // An account never moves to another institution, so its item id is read once.
+            val itemId = localDataSource
+                .observeAccount(accountId)
+                .first()
+                ?.itemId
+            val syncState = if (itemId == null) {
+                flowOf(TransactionSyncState.Idle)
+            } else {
+                syncStates.map { states -> states.syncStateOf(itemId) }
+            }
+            val updates = combine(
+                flow = localDataSource.observeTransactions(accountId),
+                flow2 = syncState,
+            ) { transactions, state ->
+                TransactionsWithSyncState(
+                    syncState = state,
+                    transactions = transactions,
+                )
+            }
+            emitAll(updates)
+        }.distinctUntilChanged()
 
     override suspend fun refreshInstitutions(): NetworkResult<Unit> =
         remoteDataSource
@@ -68,24 +211,57 @@ class InstitutionRepositoryImpl(
             .map { institutions ->
                 localDataSource.upsertInstitutions(institutions.map { it.institution })
                 localDataSource.upsertAccounts(institutions.flatMap { it.accounts })
+                // Transactions reference accounts, so syncs start only once the accounts are
+                // written.
+                institutions.forEach { startSync(it.institution.itemId) }
             }
 
-    override suspend fun syncTransactions(
+    /**
+     * Starts syncing [itemId]'s transactions unless a sync of it is already running, marking it
+     * [TransactionSyncState.Syncing].
+     *
+     * @param itemId Identifier of the institution to sync.
+     */
+    private fun startSync(
         itemId: String,
-    ): NetworkResult<Unit> {
-        val cursor = localDataSource.getTransactionCursor(itemId)
-        return remoteDataSource
-            .syncTransactions(
-                itemId,
-                cursor,
-            )
-            .map { delta ->
-                localDataSource.upsertTransactions(delta.added + delta.modified)
-                localDataSource.deleteTransactions(delta.removedIds)
-                localDataSource.saveTransactionCursor(
-                    itemId = itemId,
-                    cursor = delta.nextCursor,
-                )
+    ) {
+        val sync = synchronized(inFlightSyncs) {
+            inFlightSyncs.getOrPut(itemId) {
+                // Lazy, so it's registered before it can run, and its completion handler always
+                // finds it.
+                val started = coroutineScope.async(start = CoroutineStart.LAZY) {
+                    fetchAndApplyTransactions(itemId)
+                }
+                started.invokeOnCompletion { cause ->
+                    finishSync(
+                        itemId = itemId,
+                        sync = started,
+                        cause = cause,
+                    )
+                }
+                syncStates.update { states -> states + (itemId to TransactionSyncState.Syncing) }
+                started
             }
+        }
+        sync.start()
     }
+
+    /**
+     * Returns the sync state of [itemId]: [TransactionSyncState.Idle] if it has no entry.
+     *
+     * @param itemId Identifier of the institution.
+     */
+    private fun Map<String, TransactionSyncState>.syncStateOf(
+        itemId: String,
+    ): TransactionSyncState =
+        this[itemId] ?: TransactionSyncState.Idle
+
+    /**
+     * Returns the sync state this sync result leaves an item in.
+     */
+    private fun NetworkResult<Unit>.toSyncOutcome(): TransactionSyncState =
+        when (this) {
+            is NetworkResult.Success -> TransactionSyncState.Idle
+            is NetworkResult.Failure -> TransactionSyncState.Failed(this.cause)
+        }
 }

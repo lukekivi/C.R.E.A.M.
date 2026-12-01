@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +37,8 @@ fun AccountDetailList(
         ) { item ->
             when (item) {
                 is AccountDetailListItem.Balance -> BalanceHeader(item.data)
+                AccountDetailListItem.Syncing -> Syncing()
+                AccountDetailListItem.SyncFailed -> SyncFailed()
                 AccountDetailListItem.NoTransactions -> NoTransactions()
                 is AccountDetailListItem.DateHeader -> DateHeader(item.date)
                 is AccountDetailListItem.Transaction -> TransactionItem(item.data)
@@ -75,10 +80,24 @@ sealed interface AccountDetailListItem {
     ) : AccountDetailListItem
 
     /**
-     * Stands in for the transactions when the account has none.
+     * Stands in for the transactions when the account has none and none are syncing.
      */
     data object NoTransactions : AccountDetailListItem {
         override val key: String = "no-transactions"
+    }
+
+    /**
+     * Says a background sync of the account's transactions failed.
+     */
+    data object SyncFailed : AccountDetailListItem {
+        override val key: String = "sync-failed"
+    }
+
+    /**
+     * Says the account's transactions are syncing.
+     */
+    data object Syncing : AccountDetailListItem {
+        override val key: String = "syncing"
     }
 
     /**
@@ -165,7 +184,7 @@ private fun DateHeader(
 }
 
 /**
- * Shown in place of transactions when the account has none.
+ * Shown in place of transactions when the account has none and none are syncing.
  */
 @Composable
 private fun NoTransactions() {
@@ -175,6 +194,47 @@ private fun NoTransactions() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(16.dp),
     )
+}
+
+/**
+ * A small inline error shown after a background transaction sync fails.
+ */
+@Composable
+private fun SyncFailed() {
+    Text(
+        text = "Couldn't load transactions. Pull to refresh.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(
+            horizontal = 16.dp,
+            vertical = 12.dp,
+        ),
+    )
+}
+
+/**
+ * A small status row shown while the account's transactions are syncing.
+ */
+@Composable
+private fun Syncing() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(
+            horizontal = 16.dp,
+            vertical = 12.dp,
+        ),
+    ) {
+        CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Syncing transactions…",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /**

@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.screens.accountdetail.components.AccountDetailContentData
@@ -20,8 +20,9 @@ import kotlinx.coroutines.launch
 /**
  * ViewModel for the Account detail screen.
  *
- * Shows one account's balance and its cached transactions grouped by date, and refreshes the
- * balance and transactions on demand. Shows an error if the account stops existing.
+ * Shows one account's balance and its cached transactions grouped by date, reflects its
+ * institution's transaction sync state, and refreshes the balance and transactions on demand.
+ * Shows an error if the account stops existing.
  *
  * @param accountId The account to show.
  * @param institutionRepository Source of the account, its transactions, and their refresh.
@@ -34,12 +35,6 @@ class AccountDetailViewModel(
 ) : ViewModel() {
 
     /**
-     * Identifier of the account's institution, or null until the account loads or once it no
-     * longer exists.
-     */
-    private var itemId: String? = null
-
-    /**
      * Mutable backing flow for [uiState].
      */
     private val mutableUiState = MutableStateFlow(AccountDetailUiState())
@@ -50,13 +45,11 @@ class AccountDetailViewModel(
     val uiState: StateFlow<AccountDetailUiState> = mutableUiState.asStateFlow()
 
     init {
-        institutionRepository
-            .observeAccount(accountId)
-            .combine(
-                flow = institutionRepository.observeTransactions(accountId),
-                transform = ::handleAccount,
-            )
-            .launchIn(viewModelScope)
+        combine(
+            flow = institutionRepository.observeAccount(accountId),
+            flow2 = institutionRepository.observeTransactions(accountId),
+            transform = ::handleAccount,
+        ).launchIn(viewModelScope)
     }
 
     /**
@@ -70,16 +63,16 @@ class AccountDetailViewModel(
         }
 
     /**
-     * Shows [account] and its [transactions], or an error if [account] is null.
+     * Shows [account] with its [transactions] and their sync state, or an error if [account] is
+     * null.
      *
      * @param account The account, or null if it no longer exists.
-     * @param transactions The account's transactions, newest first.
+     * @param transactions The account's transactions and its institution's sync state.
      */
     private fun handleAccount(
         account: FinancialAccount?,
-        transactions: List<Transaction>,
+        transactions: TransactionsWithSyncState,
     ) {
-        itemId = account?.itemId
         if (account == null) {
             mutableUiState.update {
                 it.copy(
@@ -90,59 +83,43 @@ class AccountDetailViewModel(
             val title = uiTransformer.toTitle(account)
             val content = uiTransformer.toLoaded(
                 account = account,
-                transactions = transactions,
+                transactions = transactions.transactions,
+                syncState = transactions.syncState,
             )
             mutableUiState.update {
                 it.copy(
                     title = title,
                     content = content,
+                    isRefreshEnabled = true,
                 )
             }
         }
     }
 
     /**
-     * Refreshes the account's balance, then syncs its institution's transactions, showing an
-     * error dialog if either fails. Skips the sync when the balance refresh fails. Does nothing
-     * until the account has loaded.
+     * Refreshes the account's balance, showing an error dialog if it fails. Transactions sync in
+     * the background, and their progress shows through the sync state.
      */
     fun refresh() {
-        val itemId = this.itemId
-        if (itemId != null) {
-            mutableUiState.update {
-                it.copy(
-                    isRefreshing = true,
-                )
+        mutableUiState.update {
+            it.copy(
+                isRefreshing = true,
+            )
+        }
+        viewModelScope.launch {
+            val errorMessage = when (institutionRepository.refreshInstitutions()) {
+                is NetworkResult.Success -> null
+                is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
             }
-            viewModelScope.launch {
-                val errorMessage = when (institutionRepository.refreshInstitutions()) {
-                    is NetworkResult.Success -> syncTransactions(itemId)
-                    is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
-                }
-                mutableUiState.update {
-                    val shownErrorMessage = errorMessage ?: it.errorMessage
-                    it.copy(
-                        isRefreshing = false,
-                        errorMessage = shownErrorMessage,
-                    )
-                }
+            mutableUiState.update {
+                val shownErrorMessage = errorMessage ?: it.errorMessage
+                it.copy(
+                    isRefreshing = false,
+                    errorMessage = shownErrorMessage,
+                )
             }
         }
     }
-
-    /**
-     * Syncs the transactions of the institution identified by [itemId].
-     *
-     * @param itemId Identifier of the institution to sync.
-     * @return An error message if the sync failed, or null if it succeeded.
-     */
-    private suspend fun syncTransactions(
-        itemId: String,
-    ): String? =
-        when (institutionRepository.syncTransactions(itemId)) {
-            is NetworkResult.Success -> null
-            is NetworkResult.Failure -> SYNC_FAILED_MESSAGE
-        }
 
     companion object {
         /**
@@ -154,11 +131,6 @@ class AccountDetailViewModel(
          * Message shown when refreshing the balance fails.
          */
         private const val REFRESH_FAILED_MESSAGE = "Couldn't refresh your balance."
-
-        /**
-         * Message shown when syncing the transactions fails.
-         */
-        private const val SYNC_FAILED_MESSAGE = "Couldn't sync transactions."
 
         /**
          * Returns a [ViewModelProvider.Factory] that constructs [AccountDetailViewModel] for
@@ -193,12 +165,15 @@ class AccountDetailViewModel(
  *
  * @property content What the screen's body shows.
  * @property errorMessage Error shown in a dialog until the user dismisses it, or null if none.
+ * @property isRefreshEnabled Whether the user can pull to refresh; false until the account first
+ *   loads.
  * @property isRefreshing Whether a pull to refresh is in progress.
  * @property title The account's name, shown in the top bar, or empty until the account loads.
  */
 data class AccountDetailUiState(
     val content: AccountDetailContentData = AccountDetailContentData.Loading,
     val errorMessage: String? = null,
+    val isRefreshEnabled: Boolean = false,
     val isRefreshing: Boolean = false,
     val title: String = "",
 )

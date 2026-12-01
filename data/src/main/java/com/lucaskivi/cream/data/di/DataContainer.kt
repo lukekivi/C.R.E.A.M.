@@ -1,6 +1,7 @@
 package com.lucaskivi.cream.data.di
 
 import android.content.Context
+import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.auth.AuthRepositoryImpl
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
@@ -21,6 +22,11 @@ import com.lucaskivi.cream.remote.remoteDataSourceContainer
 class DataContainer(
     context: Context,
 ) {
+    /**
+     * The dispatchers shared by every repository.
+     */
+    private val dispatchers = CreamDispatchers()
+
     /**
      * The app's on-device datasources, shared by every repository that needs one.
      */
@@ -44,6 +50,7 @@ class DataContainer(
      */
     val institutionRepository: InstitutionRepository =
         InstitutionRepositoryImpl(
+            dispatchers = dispatchers,
             localDataSource = localDataSourceContainer.institution,
             remoteDataSource = remoteDataSourceContainer.institution,
         )

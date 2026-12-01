@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.di.DataContainer
@@ -13,16 +12,13 @@ import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -31,8 +27,8 @@ import kotlinx.coroutines.launch
 /**
  * ViewModel for the Institutions screen.
  *
- * Lists every linked institution with its accounts, and lets the user link a new institution,
- * refresh all of them, and disconnect one.
+ * Lists every linked institution with its accounts and transaction sync state, and lets the
+ * user link a new institution, refresh all of them, and disconnect one.
  *
  * @param institutionRepository Source of linked institutions and the actions on them.
  * @param uiTransformer Converts institutions into what the screen shows.
@@ -65,7 +61,8 @@ class InstitutionsViewModel(
     init {
         institutionRepository
             .observeInstitutionsWithAccounts()
-            .onEach(::handleInstitutions)
+            .map(uiTransformer::toContent)
+            .onEach(::handleContent)
             .launchIn(viewModelScope)
     }
 
@@ -117,6 +114,21 @@ class InstitutionsViewModel(
         }
 
     /**
+     * Shows [content] as the screen's content.
+     *
+     * @param content What the screen's body shows.
+     */
+    private fun handleContent(
+        content: InstitutionsContentData,
+    ) {
+        mutableUiState.update {
+            it.copy(
+                content = content,
+            )
+        }
+    }
+
+    /**
      * Shows an error dialog saying [institution] couldn't be disconnected.
      *
      * @param institution The institution that failed to disconnect.
@@ -129,22 +141,6 @@ class InstitutionsViewModel(
         mutableUiState.update {
             it.copy(
                 dialog = dialog,
-            )
-        }
-    }
-
-    /**
-     * Shows [institutions] as the screen's content.
-     *
-     * @param institutions Every linked institution with its accounts.
-     */
-    private fun handleInstitutions(
-        institutions: List<LinkedInstitutionWithAccounts>,
-    ) {
-        val content = uiTransformer.toContent(institutions)
-        mutableUiState.update {
-            it.copy(
-                content = content,
             )
         }
     }
@@ -197,9 +193,9 @@ class InstitutionsViewModel(
     }
 
     /**
-     * Refreshes every institution's accounts and balances, then syncs every institution's
-     * transactions. Stops with an error dialog if the refresh fails; otherwise shows one error
-     * dialog if any sync failed.
+     * Refreshes every institution's accounts and balances, showing an error dialog if it fails.
+     * Transactions sync in the background, and their progress shows through each institution's
+     * sync state.
      */
     fun refresh() {
         viewModelScope.launch {
@@ -209,7 +205,7 @@ class InstitutionsViewModel(
                 )
             }
             val errorMessage = when (institutionRepository.refreshInstitutions()) {
-                is NetworkResult.Success -> syncAllInstitutions()
+                is NetworkResult.Success -> null
                 is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
             }
             mutableUiState.update {
@@ -254,29 +250,6 @@ class InstitutionsViewModel(
             )
         }
 
-    /**
-     * Syncs every linked institution's transactions in parallel.
-     *
-     * @return An error message if any sync failed, or null if all succeeded.
-     */
-    private suspend fun syncAllInstitutions(): String? {
-        // Read after the refresh, so newly listed institutions are synced too.
-        val itemIds = institutionRepository
-            .observeInstitutionsWithAccounts()
-            .first()
-            .map { it.institution.itemId }
-        val results = coroutineScope {
-            itemIds
-                .map { itemId -> async { institutionRepository.syncTransactions(itemId) } }
-                .awaitAll()
-        }
-        return if (results.any { it is NetworkResult.Failure }) {
-            SYNC_FAILED_MESSAGE
-        } else {
-            null
-        }
-    }
-
     companion object {
         /**
          * Message shown when the picked institution can't be linked.
@@ -292,11 +265,6 @@ class InstitutionsViewModel(
          * Message shown when a link token can't be fetched.
          */
         private const val START_LINK_FAILED_MESSAGE = "Couldn't start linking. Please try again."
-
-        /**
-         * Message shown when syncing any institution's transactions fails.
-         */
-        private const val SYNC_FAILED_MESSAGE = "Couldn't sync transactions for some institutions."
 
         /**
          * Returns a [ViewModelProvider.Factory] that constructs [InstitutionsViewModel] from the
