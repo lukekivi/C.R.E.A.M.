@@ -20,12 +20,12 @@ import com.plaid.link.result.LinkSuccess
  * Handle for starting the institution-linking flow, obtained from
  * [rememberInstitutionLinkLauncher].
  *
- * @param context Context used to start each link flow.
  * @param activityResultLauncher Launcher that runs the link flow and delivers its outcome.
+ * @param context Context used to start each link flow.
  */
 class InstitutionLinkLauncher internal constructor(
-    private val context: Context,
     private val activityResultLauncher: ManagedActivityResultLauncher<PlaidSession, LinkResult>,
+    private val context: Context,
 ) {
 
     /**
@@ -40,8 +40,8 @@ class InstitutionLinkLauncher internal constructor(
         // Plaid Link sessions are single-use, so each launch creates a new session.
         val configuration = linkTokenConfiguration { token = linkToken }
         val session = Plaid.createPlaidLinkSession(
-            context,
-            configuration,
+            context = context,
+            configuration = configuration,
         )
         activityResultLauncher.launch(session)
     }
@@ -74,10 +74,22 @@ fun rememberInstitutionLinkLauncher(
         activityResultLauncher,
     ) {
         InstitutionLinkLauncher(
-            context,
-            activityResultLauncher,
+            activityResultLauncher = activityResultLauncher,
+            context = context,
         )
     }
+}
+
+/**
+ * Translates a [LinkError] into an [InstitutionLinkResult.Error], preferring the user-facing
+ * message, then the developer-facing one, then [InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE].
+ * Blank messages are skipped.
+ */
+private fun LinkError.toInstitutionLinkError(): InstitutionLinkResult.Error {
+    val message = this.displayMessage?.takeIf { it.isNotBlank() }
+        ?: this.errorMessage.takeIf { it.isNotBlank() }
+        ?: InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE
+    return InstitutionLinkResult.Error(message)
 }
 
 /**
@@ -107,21 +119,9 @@ private fun LinkSuccess.toInstitutionLinkResult(): InstitutionLinkResult {
         InstitutionLinkResult.Error(InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE)
     } else {
         InstitutionLinkResult.Success(
-            publicToken = this.publicToken,
             institutionId = institution.id,
             institutionName = institution.name,
+            publicToken = this.publicToken,
         )
     }
-}
-
-/**
- * Translates a [LinkError] into an [InstitutionLinkResult.Error], preferring the user-facing
- * message, then the developer-facing one, then [InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE].
- * Blank messages are skipped.
- */
-private fun LinkError.toInstitutionLinkError(): InstitutionLinkResult.Error {
-    val message = this.displayMessage?.takeIf { it.isNotBlank() }
-        ?: this.errorMessage.takeIf { it.isNotBlank() }
-        ?: InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE
-    return InstitutionLinkResult.Error(message)
 }

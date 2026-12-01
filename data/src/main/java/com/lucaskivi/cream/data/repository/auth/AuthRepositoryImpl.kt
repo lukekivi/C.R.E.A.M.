@@ -18,21 +18,10 @@ class AuthRepositoryImpl(
     private val authDataSource: AuthDataSource,
 ) : AuthRepository {
 
-    override val currentUser: User?
-        get() = authDataSource.currentUser?.toDomainUser()
-
     override val authStateFlow: Flow<User?> = authDataSource.authStateFlow.map { it?.toDomainUser() }
 
-    override suspend fun signInWithEmail(
-        email: String,
-        password: String,
-    ): NetworkResult<User> =
-        authDataSource
-            .signInWithEmail(
-                email,
-                password,
-            )
-            .map { it.toDomainUser() }
+    override val currentUser: User?
+        get() = authDataSource.currentUser?.toDomainUser()
 
     override suspend fun createUserWithEmail(
         email: String,
@@ -40,8 +29,19 @@ class AuthRepositoryImpl(
     ): NetworkResult<User> =
         authDataSource
             .createUserWithEmail(
-                email,
-                password,
+                email = email,
+                password = password,
+            )
+            .map { it.toDomainUser() }
+
+    override suspend fun signInWithEmail(
+        email: String,
+        password: String,
+    ): NetworkResult<User> =
+        authDataSource
+            .signInWithEmail(
+                email = email,
+                password = password,
             )
             .map { it.toDomainUser() }
 
@@ -61,7 +61,7 @@ class AuthRepositoryImpl(
  */
 private fun com.lucaskivi.cream.model.User.toDomainUser() =
     User(
-        uid = uid,
-        email = email,
         displayName = displayName,
+        email = email,
+        uid = uid,
     )

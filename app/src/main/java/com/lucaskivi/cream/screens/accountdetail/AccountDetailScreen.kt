@@ -35,8 +35,8 @@ fun AccountDetailScreen(
     val dataContainer = LocalDataContainer.current
     val viewModel: AccountDetailViewModel = viewModel(
         factory = AccountDetailViewModel.factory(
-            dataContainer,
-            accountId,
+            dataContainer = dataContainer,
+            accountId = accountId,
         ),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

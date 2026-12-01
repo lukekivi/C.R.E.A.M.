@@ -37,13 +37,13 @@ class FinancialAccountFormatterTest {
     ): FinancialAccount =
         FinancialAccount(
             accountId = "acc1",
-            itemId = "item1",
-            displayName = "Sapphire",
-            mask = mask,
-            type = FinancialAccountType.CREDIT,
-            subtype = "credit card",
-            balanceCurrent = null,
             balanceAvailable = null,
+            balanceCurrent = null,
+            displayName = "Sapphire",
             isoCurrencyCode = "USD",
+            itemId = "item1",
+            mask = mask,
+            subtype = "credit card",
+            type = FinancialAccountType.CREDIT,
         )
 }

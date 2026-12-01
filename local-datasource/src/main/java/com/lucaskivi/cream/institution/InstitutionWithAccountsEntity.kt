@@ -11,14 +11,14 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
  * Used only within this module to back [InstitutionDao.observeInstitutionsWithAccounts].
  * Callers receive the mapped [LinkedInstitutionWithAccounts] domain type.
  *
- * @param institution The linked institution row.
  * @param accounts All financial account rows belonging to [institution].
+ * @param institution The linked institution row.
  */
 data class InstitutionWithAccountsEntity(
-    @Embedded val institution: LinkedInstitutionEntity,
     @Relation(
         parentColumn = "itemId",
         entityColumn = "itemId",
     )
     val accounts: List<FinancialAccountEntity>,
+    @Embedded val institution: LinkedInstitutionEntity,
 )

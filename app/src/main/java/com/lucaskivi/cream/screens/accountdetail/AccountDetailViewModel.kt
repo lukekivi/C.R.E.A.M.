@@ -34,6 +34,12 @@ class AccountDetailViewModel(
 ) : ViewModel() {
 
     /**
+     * Identifier of the account's institution, or null until the account loads or once it no
+     * longer exists.
+     */
+    private var itemId: String? = null
+
+    /**
      * Mutable backing flow for [uiState].
      */
     private val mutableUiState = MutableStateFlow(AccountDetailUiState())
@@ -43,49 +49,14 @@ class AccountDetailViewModel(
      */
     val uiState: StateFlow<AccountDetailUiState> = mutableUiState.asStateFlow()
 
-    /**
-     * Identifier of the account's institution, or null until the account loads or once it no
-     * longer exists.
-     */
-    private var itemId: String? = null
-
     init {
         institutionRepository
             .observeAccount(accountId)
             .combine(
-                institutionRepository.observeTransactions(accountId),
-                ::handleAccount,
+                flow = institutionRepository.observeTransactions(accountId),
+                transform = ::handleAccount,
             )
             .launchIn(viewModelScope)
-    }
-
-    /**
-     * Refreshes the account's balance, then syncs its institution's transactions, showing an
-     * error dialog if either fails. Skips the sync when the balance refresh fails. Does nothing
-     * until the account has loaded.
-     */
-    fun refresh() {
-        val itemId = this.itemId
-        if (itemId != null) {
-            mutableUiState.update {
-                it.copy(
-                    isRefreshing = true,
-                )
-            }
-            viewModelScope.launch {
-                val errorMessage = when (institutionRepository.refreshInstitutions()) {
-                    is NetworkResult.Success -> syncTransactions(itemId)
-                    is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
-                }
-                mutableUiState.update {
-                    val shownErrorMessage = errorMessage ?: it.errorMessage
-                    it.copy(
-                        isRefreshing = false,
-                        errorMessage = shownErrorMessage,
-                    )
-                }
-            }
-        }
     }
 
     /**
@@ -118,14 +89,43 @@ class AccountDetailViewModel(
         } else {
             val title = uiTransformer.toTitle(account)
             val content = uiTransformer.toLoaded(
-                account,
-                transactions,
+                account = account,
+                transactions = transactions,
             )
             mutableUiState.update {
                 it.copy(
                     title = title,
                     content = content,
                 )
+            }
+        }
+    }
+
+    /**
+     * Refreshes the account's balance, then syncs its institution's transactions, showing an
+     * error dialog if either fails. Skips the sync when the balance refresh fails. Does nothing
+     * until the account has loaded.
+     */
+    fun refresh() {
+        val itemId = this.itemId
+        if (itemId != null) {
+            mutableUiState.update {
+                it.copy(
+                    isRefreshing = true,
+                )
+            }
+            viewModelScope.launch {
+                val errorMessage = when (institutionRepository.refreshInstitutions()) {
+                    is NetworkResult.Success -> syncTransactions(itemId)
+                    is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
+                }
+                mutableUiState.update {
+                    val shownErrorMessage = errorMessage ?: it.errorMessage
+                    it.copy(
+                        isRefreshing = false,
+                        errorMessage = shownErrorMessage,
+                    )
+                }
             }
         }
     }
@@ -191,15 +191,15 @@ class AccountDetailViewModel(
 /**
  * UI state for the Account detail screen.
  *
- * @property title The account's name, shown in the top bar, or empty until the account loads.
  * @property content What the screen's body shows.
- * @property isRefreshing Whether a pull to refresh is in progress.
  * @property errorMessage Error shown in a dialog until the user dismisses it, or null if none.
+ * @property isRefreshing Whether a pull to refresh is in progress.
+ * @property title The account's name, shown in the top bar, or empty until the account loads.
  */
 data class AccountDetailUiState(
-    val title: String = "",
     val content: AccountDetailContentData = AccountDetailContentData.Loading,
-    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val isRefreshing: Boolean = false,
+    val title: String = "",
 )
 

@@ -33,6 +33,22 @@ class LocalDateConverterTest {
     }
 
     @Nested
+    inner class RoundTrip {
+
+        @Test
+        fun `fromLocalDate then toLocalDate returns original date`() {
+            // Setup
+            val original = LocalDate.of(2024, 12, 31)
+
+            // Test
+            val result = converter.toLocalDate(converter.fromLocalDate(original))
+
+            // Verify
+            assertEquals(original, result)
+        }
+    }
+
+    @Nested
     inner class ToLocalDate {
 
         @Test
@@ -54,22 +70,6 @@ class LocalDateConverterTest {
 
             // Verify
             assertNull(result)
-        }
-    }
-
-    @Nested
-    inner class RoundTrip {
-
-        @Test
-        fun `fromLocalDate then toLocalDate returns original date`() {
-            // Setup
-            val original = LocalDate.of(2024, 12, 31)
-
-            // Test
-            val result = converter.toLocalDate(converter.fromLocalDate(original))
-
-            // Verify
-            assertEquals(original, result)
         }
     }
 }

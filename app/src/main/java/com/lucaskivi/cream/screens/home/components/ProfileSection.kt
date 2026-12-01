@@ -42,6 +42,17 @@ fun ProfileSection(
 }
 
 /**
+ * What a [ProfileSection] shows.
+ *
+ * @property initial Single uppercase character shown in the avatar (e.g. "J").
+ * @property name Name the user is welcomed by (e.g. "Jane").
+ */
+data class ProfileSectionData(
+    val initial: String,
+    val name: String,
+)
+
+/**
  * Circular avatar rendering a single character [initial] over a tinted background.
  *
  * @param initial The character to render at the center of the avatar.
@@ -65,14 +76,3 @@ private fun Avatar(
         )
     }
 }
-
-/**
- * What a [ProfileSection] shows.
- *
- * @property initial Single uppercase character shown in the avatar (e.g. "J").
- * @property name Name the user is welcomed by (e.g. "Jane").
- */
-data class ProfileSectionData(
-    val initial: String,
-    val name: String,
-)

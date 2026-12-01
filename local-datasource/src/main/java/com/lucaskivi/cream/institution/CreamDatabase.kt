@@ -53,9 +53,9 @@ abstract class CreamDatabase : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room
                     .databaseBuilder(
-                        context.applicationContext,
-                        CreamDatabase::class.java,
-                        DATABASE_NAME,
+                        context = context.applicationContext,
+                        klass = CreamDatabase::class.java,
+                        name = DATABASE_NAME,
                     )
                     .build()
                     .also { instance = it }

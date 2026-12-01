@@ -24,6 +24,39 @@ class InstitutionsUiTransformer(
 ) {
 
     /**
+     * Returns what an account's entry shows for [account].
+     *
+     * @param account The account to show.
+     */
+    fun toAccountItemData(
+        account: FinancialAccount,
+    ): AccountItemData {
+        val balance = currencyFormatter.format(
+            amount = account.balanceCurrent,
+            isoCurrencyCode = account.isoCurrencyCode,
+        )
+        return AccountItemData(
+            accountId = account.accountId,
+            balance = balance,
+            details = financialAccountFormatter.formatDetails(account),
+            name = account.displayName,
+        )
+    }
+
+    /**
+     * Returns the dialog asking the user to confirm disconnecting [institution].
+     *
+     * @param institution The institution to disconnect once confirmed.
+     */
+    fun toConfirmDisconnect(
+        institution: LinkedInstitution,
+    ): InstitutionsDialogData.ConfirmDisconnect =
+        InstitutionsDialogData.ConfirmDisconnect(
+            institution = institution,
+            institutionName = institution.institutionName,
+        )
+
+    /**
      * Returns what [InstitutionsContent] shows for [institutions]: the empty state when there are
      * none, otherwise the list.
      *
@@ -37,6 +70,30 @@ class InstitutionsUiTransformer(
         } else {
             InstitutionsContentData.Loaded(toListItems(institutions))
         }
+
+    /**
+     * Returns the message saying [institution] couldn't be disconnected.
+     *
+     * @param institution The institution that failed to disconnect.
+     */
+    fun toDisconnectFailedMessage(
+        institution: LinkedInstitution,
+    ): String =
+        "Couldn't disconnect ${institution.institutionName}. Please try again."
+
+    /**
+     * Returns what an institution's header shows for [institution].
+     *
+     * @param institution The institution to show.
+     */
+    fun toInstitutionHeaderData(
+        institution: LinkedInstitution,
+    ): InstitutionHeaderData =
+        InstitutionHeaderData(
+            institution = institution,
+            itemId = institution.itemId,
+            name = institution.institutionName,
+        )
 
     /**
      * Returns the screen's list: each institution's header, then its accounts, then a divider.
@@ -55,61 +112,4 @@ class InstitutionsUiTransformer(
             val divider = InstitutionsListItem.Divider("${institution.itemId}-divider")
             listOf(header) + accounts + divider
         }
-
-    /**
-     * Returns what an institution's header shows for [institution].
-     *
-     * @param institution The institution to show.
-     */
-    fun toInstitutionHeaderData(
-        institution: LinkedInstitution,
-    ): InstitutionHeaderData =
-        InstitutionHeaderData(
-            itemId = institution.itemId,
-            name = institution.institutionName,
-            institution = institution,
-        )
-
-    /**
-     * Returns what an account's entry shows for [account].
-     *
-     * @param account The account to show.
-     */
-    fun toAccountItemData(
-        account: FinancialAccount,
-    ): AccountItemData {
-        val balance = currencyFormatter.format(
-            account.balanceCurrent,
-            account.isoCurrencyCode,
-        )
-        return AccountItemData(
-            accountId = account.accountId,
-            name = account.displayName,
-            details = financialAccountFormatter.formatDetails(account),
-            balance = balance,
-        )
-    }
-
-    /**
-     * Returns the dialog asking the user to confirm disconnecting [institution].
-     *
-     * @param institution The institution to disconnect once confirmed.
-     */
-    fun toConfirmDisconnect(
-        institution: LinkedInstitution,
-    ): InstitutionsDialogData.ConfirmDisconnect =
-        InstitutionsDialogData.ConfirmDisconnect(
-            institutionName = institution.institutionName,
-            institution = institution,
-        )
-
-    /**
-     * Returns the message saying [institution] couldn't be disconnected.
-     *
-     * @param institution The institution that failed to disconnect.
-     */
-    fun toDisconnectFailedMessage(
-        institution: LinkedInstitution,
-    ): String =
-        "Couldn't disconnect ${institution.institutionName}. Please try again."
 }

@@ -10,19 +10,6 @@ import com.lucaskivi.cream.screens.home.components.ProfileSectionData
 class HomeUiTransformer {
 
     /**
-     * Returns what [ProfileSection] shows for [user].
-     *
-     * @param user The signed-in user, or null if none.
-     */
-    fun toProfileSectionData(
-        user: User?,
-    ): ProfileSectionData =
-        ProfileSectionData(
-            initial = user.toInitial(),
-            name = user.toName(),
-        )
-
-    /**
      * Returns the uppercase first character of the display name, falling back to the email, and
      * then to [MISSING_INITIAL].
      */
@@ -37,6 +24,19 @@ class HomeUiTransformer {
      */
     private fun User?.toName(): String =
         this?.displayName ?: this?.email ?: MISSING_NAME
+
+    /**
+     * Returns what [ProfileSection] shows for [user].
+     *
+     * @param user The signed-in user, or null if none.
+     */
+    fun toProfileSectionData(
+        user: User?,
+    ): ProfileSectionData =
+        ProfileSectionData(
+            initial = user.toInitial(),
+            name = user.toName(),
+        )
 
     companion object {
         /**

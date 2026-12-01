@@ -10,18 +10,18 @@ import java.util.concurrent.CancellationException
  */
 sealed interface NetworkResult<out T> {
     /**
-     * Successful outcome carrying the produced [value].
-     */
-    data class Success<T>(
-        val value: T,
-    ) : NetworkResult<T>
-
-    /**
      * Failed outcome carrying the underlying [cause].
      */
     data class Failure(
         val cause: Throwable,
     ) : NetworkResult<Nothing>
+
+    /**
+     * Successful outcome carrying the produced [value].
+     */
+    data class Success<T>(
+        val value: T,
+    ) : NetworkResult<T>
 }
 
 /**

@@ -54,8 +54,8 @@ class RegisterViewModel(
             }
             authRepository
                 .createUserWithEmail(
-                    email,
-                    password,
+                    email = email,
+                    password = password,
                 )
                 .onSuccess { handleAccountCreated() }
                 .onFailure(::handleFailure)
@@ -118,10 +118,10 @@ class RegisterViewModel(
 /**
  * UI state for the registration screen.
  *
- * @property isLoading Whether an account-creation request is in flight.
  * @property errorMessage Why the last attempt failed, or null.
+ * @property isLoading Whether an account-creation request is in flight.
  */
 data class RegisterUiState(
-    val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val isLoading: Boolean = false,
 )

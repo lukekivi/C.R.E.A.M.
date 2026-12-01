@@ -115,10 +115,12 @@ Icon(
 )
 authRepository
     .signInWithEmail(
-        email,
-        password,
+        email = email,
+        password = password,
     )
 ```
+
+A call with two or more arguments names every one of them, in main code and tests, so reordering a declaration's parameters can't silently swap them. Varargs, `remember` and effect keys, and Java methods, which can't take names, are exempt. Named arguments follow the declaration's order, except that `modifier` stays last.
 
 `copy(...)` goes further, in tests too: every argument is named and on its own line, even when there is only one. An argument that takes more than a name or property access (an elvis, a call, a string template) goes in a local `val` first.
 
@@ -340,9 +342,9 @@ fun AccountItem(
  */
 data class AccountItemData(
     val accountId: String,
-    val name: String,
-    val details: String,
     val balance: String,
+    val details: String,
+    val name: String,
 )
 ```
 And the ViewModel manages it like so:
@@ -357,8 +359,8 @@ class FooViewModel(
 
 data class FooUiState(
     val header: FooHeaderData = FooHeaderData.Empty,
-    val items: List<FooItemData> = emptyList(),
     val isRefreshing: Boolean = false,
+    val items: List<FooItemData> = emptyList(),
 )
 ```
 
@@ -395,6 +397,29 @@ EventsEffect(viewModel.events) { event ->
 - A screen's composables, other than the screen composable itself, go in its `components` subpackage.
 - A composable's `*Data` type stays in the composable's file.
 - A screen's UI transformer stays in the screen package.
+
+## Declaration order
+
+Order declarations alphabetically unless a more natural order adds value. This covers a file's
+top-level declarations, class members, constructor parameters, data class properties, sealed
+subtypes, enum entries, and tests.
+
+- **Class members** go in groups: properties, `init` blocks, secondary constructors, functions,
+ nested types, then the companion object (see [Companion objects](#companion-objects)).
+ Alphabetize within each group.
+- **Test classes** go: properties, lifecycle hooks (`@BeforeEach`, then `@AfterEach`), tests and
+ `@Nested` classes together, helpers, then the companion object.
+- **A file** starts with its primary declaration, the one the file is named for. The rest are
+ alphabetized, except that a supporting type sits directly below what it supports: the `UiState`
+ (and any event type) below its ViewModel, a `*Data` below its composable, `<Screen>ListItem`
+ below its list.
+
+Some natural orders that win over alphabetical:
+
+- Initialization order. A property whose initializer uses another property goes below it, and a
+ backing `mutableX` sits directly above `x`.
+- Statements, `when` branches, Setup / Test / Verify sections, and `verify { }` blocks, which follow
+ the order things happen.
 
 ## Companion objects
 

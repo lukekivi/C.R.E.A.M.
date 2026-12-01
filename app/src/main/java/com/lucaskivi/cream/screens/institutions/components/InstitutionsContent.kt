@@ -58,16 +58,28 @@ fun InstitutionsContent(
 }
 
 /**
- * Centered progress indicator shown until the first list of institutions loads.
+ * What an [InstitutionsContent] shows.
  */
-@Composable
-private fun LoadingState() {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        CircularProgressIndicator()
-    }
+sealed interface InstitutionsContentData {
+
+    /**
+     * No institutions are linked.
+     */
+    data object Empty : InstitutionsContentData
+
+    /**
+     * At least one institution is linked.
+     *
+     * @property items The list, top to bottom.
+     */
+    data class Loaded(
+        val items: List<InstitutionsListItem>,
+    ) : InstitutionsContentData
+
+    /**
+     * The first list of institutions hasn't loaded yet.
+     */
+    data object Loading : InstitutionsContentData
 }
 
 /**
@@ -112,26 +124,14 @@ private fun EmptyState(
 }
 
 /**
- * What an [InstitutionsContent] shows.
+ * Centered progress indicator shown until the first list of institutions loads.
  */
-sealed interface InstitutionsContentData {
-
-    /**
-     * The first list of institutions hasn't loaded yet.
-     */
-    data object Loading : InstitutionsContentData
-
-    /**
-     * No institutions are linked.
-     */
-    data object Empty : InstitutionsContentData
-
-    /**
-     * At least one institution is linked.
-     *
-     * @property items The list, top to bottom.
-     */
-    data class Loaded(
-        val items: List<InstitutionsListItem>,
-    ) : InstitutionsContentData
+@Composable
+private fun LoadingState() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        CircularProgressIndicator()
+    }
 }

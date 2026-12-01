@@ -26,13 +26,285 @@ import org.junit.jupiter.api.Test
 class InstitutionRemoteDataSourceImplTest {
 
     private val functions: FirebaseFunctions = mockk()
+    private val response = mapOf<String, Any?>("key" to "value")
     private val transformer: InstitutionTransformer = mockk()
     private val sut = InstitutionRemoteDataSourceImpl(
         functions = functions,
         transformer = transformer,
     )
 
-    private val response = mapOf<String, Any?>("key" to "value")
+    @Nested
+    inner class CreateLinkToken {
+
+        @Test
+        fun `returns failure when the response can't be transformed`() = runTest {
+            // Setup
+            val callable = setupCallable(name = CREATE_LINK_TOKEN, responseData = response)
+            every { transformer.toLinkToken(response) } throws ClassCastException()
+
+            // Test
+            val result = sut.createLinkToken()
+
+            // Verify
+            assertTrue(result is NetworkResult.Failure)
+            verify {
+                functions.getHttpsCallable(CREATE_LINK_TOKEN)
+                callable.call()
+                transformer.toLinkToken(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `returns the transformed link token`() = runTest {
+            // Setup
+            val callable = setupCallable(name = CREATE_LINK_TOKEN, responseData = response)
+            every { transformer.toLinkToken(response) } returns "lt-abc"
+            val expected = NetworkResult.Success("lt-abc")
+
+            // Test
+            val result = sut.createLinkToken()
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                functions.getHttpsCallable(CREATE_LINK_TOKEN)
+                callable.call()
+                transformer.toLinkToken(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `wraps exception in failure`() = runTest {
+            // Setup
+            val callable = setupFailingCallable(name = CREATE_LINK_TOKEN, error = RuntimeException("timeout"))
+
+            // Test
+            val result = sut.createLinkToken()
+
+            // Verify
+            assertTrue(result is NetworkResult.Failure)
+            verify {
+                functions.getHttpsCallable(CREATE_LINK_TOKEN)
+                callable.call()
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+    }
+
+    @Nested
+    inner class DisconnectInstitution {
+
+        @Test
+        fun `passes itemId and returns success`() = runTest {
+            // Setup
+            val callable = setupCallable(name = DISCONNECT_INSTITUTION, responseData = null)
+            val expectedRequest = mapOf("itemId" to "item-1")
+
+            // Test
+            val result = sut.disconnectInstitution(itemId = "item-1")
+
+            // Verify
+            assertTrue(result is NetworkResult.Success)
+            verify {
+                functions.getHttpsCallable(DISCONNECT_INSTITUTION)
+                callable.call(expectedRequest)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `wraps exception in failure`() = runTest {
+            // Setup
+            val callable = setupFailingCallable(name = DISCONNECT_INSTITUTION, error = RuntimeException("server error"))
+
+            // Test
+            val result = sut.disconnectInstitution(itemId = "item-1")
+
+            // Verify
+            assertTrue(result is NetworkResult.Failure)
+            verify {
+                functions.getHttpsCallable(DISCONNECT_INSTITUTION)
+                callable.call(any())
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+    }
+
+    @Nested
+    inner class ExchangePublicToken {
+
+        @Test
+        fun `passes correct arguments`() = runTest {
+            // Setup
+            val callable = setupCallable(name = EXCHANGE_PUBLIC_TOKEN, responseData = response)
+            every { transformer.toLinkedInstitution(response = any(), institutionId = any()) } returns
+                LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item-1")
+            val expectedRequest = mapOf(
+                "publicToken" to "pt-abc",
+                "institutionId" to "ins_3",
+                "institutionName" to "Chase",
+            )
+
+            // Test
+            sut.exchangePublicToken(
+                publicToken = "pt-abc",
+                institutionId = "ins_3",
+                institutionName = "Chase",
+            )
+
+            // Verify
+            verify {
+                functions.getHttpsCallable(EXCHANGE_PUBLIC_TOKEN)
+                callable.call(expectedRequest)
+                transformer.toLinkedInstitution(response = response, institutionId = "ins_3")
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `returns the transformed institution`() = runTest {
+            // Setup
+            val callable = setupCallable(name = EXCHANGE_PUBLIC_TOKEN, responseData = response)
+            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item-1")
+            every { transformer.toLinkedInstitution(response = response, institutionId = "ins_3") } returns institution
+            val expected = NetworkResult.Success(institution)
+
+            // Test
+            val result = sut.exchangePublicToken(
+                publicToken = "pt-abc",
+                institutionId = "ins_3",
+                institutionName = "Chase",
+            )
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                functions.getHttpsCallable(EXCHANGE_PUBLIC_TOKEN)
+                callable.call(any())
+                transformer.toLinkedInstitution(response = response, institutionId = "ins_3")
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+    }
+
+    @Nested
+    inner class ListInstitutions {
+
+        @Test
+        fun `returns the transformed institution list`() = runTest {
+            // Setup
+            val callable = setupCallable(name = LIST_INSTITUTIONS, responseData = response)
+            val institution = LinkedInstitutionWithAccounts(
+                accounts = emptyList(),
+                institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item-1"),
+            )
+            val institutions = listOf(institution)
+            every { transformer.toLinkedInstitutionsWithAccounts(response) } returns institutions
+            val expected = NetworkResult.Success(institutions)
+
+            // Test
+            val result = sut.listInstitutions()
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                functions.getHttpsCallable(LIST_INSTITUTIONS)
+                callable.call()
+                transformer.toLinkedInstitutionsWithAccounts(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+    }
+
+    @Nested
+    inner class SyncTransactions {
+
+        private val delta = TransactionDelta(
+            added = emptyList(),
+            modified = emptyList(),
+            nextCursor = "cursor-next",
+            removedIds = emptyList(),
+        )
+
+        @Test
+        fun `passes itemId and cursor`() = runTest {
+            // Setup
+            val callable = setupCallable(name = SYNC_TRANSACTIONS, responseData = response)
+            every { transformer.toTransactionDelta(response) } returns delta
+            val expectedRequest = mapOf("itemId" to "item-1", "cursor" to "cursor-prev")
+
+            // Test
+            sut.syncTransactions(itemId = "item-1", cursor = "cursor-prev")
+
+            // Verify
+            verify {
+                functions.getHttpsCallable(SYNC_TRANSACTIONS)
+                callable.call(expectedRequest)
+                transformer.toTransactionDelta(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `passes null cursor for initial sync`() = runTest {
+            // Setup
+            val callable = setupCallable(name = SYNC_TRANSACTIONS, responseData = response)
+            every { transformer.toTransactionDelta(response) } returns delta
+            val expectedRequest = mapOf("itemId" to "item-1", "cursor" to null)
+
+            // Test
+            sut.syncTransactions(itemId = "item-1", cursor = null)
+
+            // Verify
+            verify {
+                functions.getHttpsCallable(SYNC_TRANSACTIONS)
+                callable.call(expectedRequest)
+                transformer.toTransactionDelta(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `returns failure when the response can't be transformed`() = runTest {
+            // Setup
+            val callable = setupCallable(name = SYNC_TRANSACTIONS, responseData = response)
+            every { transformer.toTransactionDelta(response) } throws NullPointerException()
+
+            // Test
+            val result = sut.syncTransactions(itemId = "item-1", cursor = null)
+
+            // Verify
+            assertTrue(result is NetworkResult.Failure)
+            verify {
+                functions.getHttpsCallable(SYNC_TRANSACTIONS)
+                callable.call(any())
+                transformer.toTransactionDelta(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+
+        @Test
+        fun `returns the transformed delta`() = runTest {
+            // Setup
+            val callable = setupCallable(name = SYNC_TRANSACTIONS, responseData = response)
+            every { transformer.toTransactionDelta(response) } returns delta
+            val expected = NetworkResult.Success(delta)
+
+            // Test
+            val result = sut.syncTransactions(itemId = "item-1", cursor = null)
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                functions.getHttpsCallable(SYNC_TRANSACTIONS)
+                callable.call(any())
+                transformer.toTransactionDelta(response)
+            }
+            confirmVerified(functions, callable, transformer)
+        }
+    }
 
     private fun setupCallable(
         name: String,
@@ -61,278 +333,5 @@ class InstitutionRemoteDataSourceImplTest {
         every { callable.call() } throws error
         every { callable.call(any()) } throws error
         return callable
-    }
-
-    @Nested
-    inner class CreateLinkToken {
-
-        @Test
-        fun `returns the transformed link token`() = runTest {
-            // Setup
-            val callable = setupCallable(CREATE_LINK_TOKEN, response)
-            every { transformer.toLinkToken(response) } returns "lt-abc"
-            val expected = NetworkResult.Success("lt-abc")
-
-            // Test
-            val result = sut.createLinkToken()
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                functions.getHttpsCallable(CREATE_LINK_TOKEN)
-                callable.call()
-                transformer.toLinkToken(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `wraps exception in failure`() = runTest {
-            // Setup
-            val callable = setupFailingCallable(CREATE_LINK_TOKEN, RuntimeException("timeout"))
-
-            // Test
-            val result = sut.createLinkToken()
-
-            // Verify
-            assertTrue(result is NetworkResult.Failure)
-            verify {
-                functions.getHttpsCallable(CREATE_LINK_TOKEN)
-                callable.call()
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `returns failure when the response can't be transformed`() = runTest {
-            // Setup
-            val callable = setupCallable(CREATE_LINK_TOKEN, response)
-            every { transformer.toLinkToken(response) } throws ClassCastException()
-
-            // Test
-            val result = sut.createLinkToken()
-
-            // Verify
-            assertTrue(result is NetworkResult.Failure)
-            verify {
-                functions.getHttpsCallable(CREATE_LINK_TOKEN)
-                callable.call()
-                transformer.toLinkToken(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-    }
-
-    @Nested
-    inner class ExchangePublicToken {
-
-        @Test
-        fun `passes correct arguments`() = runTest {
-            // Setup
-            val callable = setupCallable(EXCHANGE_PUBLIC_TOKEN, response)
-            every { transformer.toLinkedInstitution(any(), any()) } returns
-                LinkedInstitution("item-1", "ins_3", "Chase")
-            val expectedRequest = mapOf(
-                "publicToken" to "pt-abc",
-                "institutionId" to "ins_3",
-                "institutionName" to "Chase",
-            )
-
-            // Test
-            sut.exchangePublicToken(
-                publicToken = "pt-abc",
-                institutionId = "ins_3",
-                institutionName = "Chase",
-            )
-
-            // Verify
-            verify {
-                functions.getHttpsCallable(EXCHANGE_PUBLIC_TOKEN)
-                callable.call(expectedRequest)
-                transformer.toLinkedInstitution(response, "ins_3")
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `returns the transformed institution`() = runTest {
-            // Setup
-            val callable = setupCallable(EXCHANGE_PUBLIC_TOKEN, response)
-            val institution = LinkedInstitution("item-1", "ins_3", "Chase")
-            every { transformer.toLinkedInstitution(response, "ins_3") } returns institution
-            val expected = NetworkResult.Success(institution)
-
-            // Test
-            val result = sut.exchangePublicToken(
-                publicToken = "pt-abc",
-                institutionId = "ins_3",
-                institutionName = "Chase",
-            )
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                functions.getHttpsCallable(EXCHANGE_PUBLIC_TOKEN)
-                callable.call(any())
-                transformer.toLinkedInstitution(response, "ins_3")
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-    }
-
-    @Nested
-    inner class ListInstitutions {
-
-        @Test
-        fun `returns the transformed institution list`() = runTest {
-            // Setup
-            val callable = setupCallable(LIST_INSTITUTIONS, response)
-            val institution = LinkedInstitutionWithAccounts(
-                institution = LinkedInstitution("item-1", "ins_3", "Chase"),
-                accounts = emptyList(),
-            )
-            val institutions = listOf(institution)
-            every { transformer.toLinkedInstitutionsWithAccounts(response) } returns institutions
-            val expected = NetworkResult.Success(institutions)
-
-            // Test
-            val result = sut.listInstitutions()
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                functions.getHttpsCallable(LIST_INSTITUTIONS)
-                callable.call()
-                transformer.toLinkedInstitutionsWithAccounts(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-    }
-
-    @Nested
-    inner class SyncTransactions {
-
-        private val delta = TransactionDelta(
-            added = emptyList(),
-            modified = emptyList(),
-            removedIds = emptyList(),
-            nextCursor = "cursor-next",
-        )
-
-        @Test
-        fun `passes itemId and cursor`() = runTest {
-            // Setup
-            val callable = setupCallable(SYNC_TRANSACTIONS, response)
-            every { transformer.toTransactionDelta(response) } returns delta
-            val expectedRequest = mapOf("itemId" to "item-1", "cursor" to "cursor-prev")
-
-            // Test
-            sut.syncTransactions(itemId = "item-1", cursor = "cursor-prev")
-
-            // Verify
-            verify {
-                functions.getHttpsCallable(SYNC_TRANSACTIONS)
-                callable.call(expectedRequest)
-                transformer.toTransactionDelta(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `passes null cursor for initial sync`() = runTest {
-            // Setup
-            val callable = setupCallable(SYNC_TRANSACTIONS, response)
-            every { transformer.toTransactionDelta(response) } returns delta
-            val expectedRequest = mapOf("itemId" to "item-1", "cursor" to null)
-
-            // Test
-            sut.syncTransactions(itemId = "item-1", cursor = null)
-
-            // Verify
-            verify {
-                functions.getHttpsCallable(SYNC_TRANSACTIONS)
-                callable.call(expectedRequest)
-                transformer.toTransactionDelta(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `returns the transformed delta`() = runTest {
-            // Setup
-            val callable = setupCallable(SYNC_TRANSACTIONS, response)
-            every { transformer.toTransactionDelta(response) } returns delta
-            val expected = NetworkResult.Success(delta)
-
-            // Test
-            val result = sut.syncTransactions(itemId = "item-1", cursor = null)
-
-            // Verify
-            assertEquals(expected, result)
-            verify {
-                functions.getHttpsCallable(SYNC_TRANSACTIONS)
-                callable.call(any())
-                transformer.toTransactionDelta(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `returns failure when the response can't be transformed`() = runTest {
-            // Setup
-            val callable = setupCallable(SYNC_TRANSACTIONS, response)
-            every { transformer.toTransactionDelta(response) } throws NullPointerException()
-
-            // Test
-            val result = sut.syncTransactions(itemId = "item-1", cursor = null)
-
-            // Verify
-            assertTrue(result is NetworkResult.Failure)
-            verify {
-                functions.getHttpsCallable(SYNC_TRANSACTIONS)
-                callable.call(any())
-                transformer.toTransactionDelta(response)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-    }
-
-    @Nested
-    inner class DisconnectInstitution {
-
-        @Test
-        fun `passes itemId and returns success`() = runTest {
-            // Setup
-            val callable = setupCallable(DISCONNECT_INSTITUTION, null)
-            val expectedRequest = mapOf("itemId" to "item-1")
-
-            // Test
-            val result = sut.disconnectInstitution(itemId = "item-1")
-
-            // Verify
-            assertTrue(result is NetworkResult.Success)
-            verify {
-                functions.getHttpsCallable(DISCONNECT_INSTITUTION)
-                callable.call(expectedRequest)
-            }
-            confirmVerified(functions, callable, transformer)
-        }
-
-        @Test
-        fun `wraps exception in failure`() = runTest {
-            // Setup
-            val callable = setupFailingCallable(DISCONNECT_INSTITUTION, RuntimeException("server error"))
-
-            // Test
-            val result = sut.disconnectInstitution(itemId = "item-1")
-
-            // Verify
-            assertTrue(result is NetworkResult.Failure)
-            verify {
-                functions.getHttpsCallable(DISCONNECT_INSTITUTION)
-                callable.call(any())
-            }
-            confirmVerified(functions, callable, transformer)
-        }
     }
 }

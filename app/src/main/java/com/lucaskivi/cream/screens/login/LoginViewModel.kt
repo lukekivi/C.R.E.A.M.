@@ -40,6 +40,34 @@ class LoginViewModel(
     val uiState: StateFlow<LoginUiState> = mutableUiState.asStateFlow()
 
     /**
+     * Ends the sign-in request and shows why it failed.
+     *
+     * @param cause Why the request failed.
+     */
+    private fun handleFailure(
+        cause: Throwable,
+    ) {
+        val errorMessage = cause.message ?: SIGN_IN_FAILED_MESSAGE
+        mutableUiState.update {
+            it.copy(
+                isLoading = false,
+                errorMessage = errorMessage,
+            )
+        }
+    }
+
+    /**
+     * Ends the sign-in request after it succeeds.
+     */
+    private fun handleSignedIn() {
+        mutableUiState.update {
+            it.copy(
+                isLoading = false,
+            )
+        }
+    }
+
+    /**
      * Attempts to sign in with [email] and [password], updating [uiState] with the result.
      *
      * Sets `isLoading` while the request is in flight and surfaces any failure message
@@ -61,8 +89,8 @@ class LoginViewModel(
             }
             authRepository
                 .signInWithEmail(
-                    email,
-                    password,
+                    email = email,
+                    password = password,
                 )
                 .onSuccess { handleSignedIn() }
                 .onFailure(::handleFailure)
@@ -98,8 +126,8 @@ class LoginViewModel(
                     .addCredentialOption(googleIdOption)
                     .build()
                 val result = credentialManager.getCredential(
-                    context,
-                    request,
+                    context = context,
+                    request = request,
                 )
                 val idToken = GoogleIdTokenCredential.createFrom(result.credential.data).idToken
                 authRepository
@@ -109,34 +137,6 @@ class LoginViewModel(
             } catch (e: GetCredentialException) {
                 handleFailure(e)
             }
-        }
-    }
-
-    /**
-     * Ends the sign-in request after it succeeds.
-     */
-    private fun handleSignedIn() {
-        mutableUiState.update {
-            it.copy(
-                isLoading = false,
-            )
-        }
-    }
-
-    /**
-     * Ends the sign-in request and shows why it failed.
-     *
-     * @param cause Why the request failed.
-     */
-    private fun handleFailure(
-        cause: Throwable,
-    ) {
-        val errorMessage = cause.message ?: SIGN_IN_FAILED_MESSAGE
-        mutableUiState.update {
-            it.copy(
-                isLoading = false,
-                errorMessage = errorMessage,
-            )
         }
     }
 
@@ -168,10 +168,10 @@ class LoginViewModel(
 /**
  * UI state for the login screen.
  *
- * @property isLoading Whether a sign-in request is in flight.
  * @property errorMessage Why the last attempt failed, or null.
+ * @property isLoading Whether a sign-in request is in flight.
  */
 data class LoginUiState(
-    val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val isLoading: Boolean = false,
 )
