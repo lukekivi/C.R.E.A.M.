@@ -64,7 +64,7 @@ internal class InstitutionEntityTransformer {
      *
      * @param entity The institution row.
      */
-    fun toLinkedInstitution(
+    private fun toLinkedInstitution(
         entity: LinkedInstitutionEntity,
     ): LinkedInstitution =
         LinkedInstitution(

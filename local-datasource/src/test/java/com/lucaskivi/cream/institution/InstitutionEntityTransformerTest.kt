@@ -148,29 +148,6 @@ class InstitutionEntityTransformerTest {
     }
 
     @Nested
-    inner class ToLinkedInstitution {
-
-        @Test
-        fun `maps all fields`() {
-            // Setup
-            val entity = LinkedInstitutionEntity(
-                institutionId = "ins_3",
-                institutionName = "Chase",
-                itemId = "item1",
-                transactionCursor = "cursor-abc",
-            )
-
-            // Test
-            val domain = transformer.toLinkedInstitution(entity)
-
-            // Verify
-            assertEquals("item1", domain.itemId)
-            assertEquals("ins_3", domain.institutionId)
-            assertEquals("Chase", domain.institutionName)
-        }
-    }
-
-    @Nested
     inner class ToLinkedInstitutionEntity {
 
         @Test
@@ -193,7 +170,7 @@ class InstitutionEntityTransformerTest {
         }
 
         @Test
-        fun `round-trips through toLinkedInstitution`() {
+        fun `round-trips through toLinkedInstitutionWithAccounts`() {
             // Setup
             val original = LinkedInstitution(
                 institutionId = "ins_3",
@@ -203,10 +180,14 @@ class InstitutionEntityTransformerTest {
 
             // Test
             val entity = transformer.toLinkedInstitutionEntity(original)
-            val roundTripped = transformer.toLinkedInstitution(entity)
+            val relation = InstitutionWithAccountsEntity(
+                accounts = emptyList(),
+                institution = entity,
+            )
+            val roundTripped = transformer.toLinkedInstitutionWithAccounts(relation)
 
             // Verify
-            assertEquals(original, roundTripped)
+            assertEquals(original, roundTripped.institution)
         }
     }
 
@@ -263,6 +244,7 @@ class InstitutionEntityTransformerTest {
 
             // Verify
             assertEquals("item1", domain.institution.itemId)
+            assertEquals("ins_3", domain.institution.institutionId)
             assertEquals("Chase", domain.institution.institutionName)
             assertEquals(1, domain.accounts.size)
             assertEquals("acc1", domain.accounts[0].accountId)
