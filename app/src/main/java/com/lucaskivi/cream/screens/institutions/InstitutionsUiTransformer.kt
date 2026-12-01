@@ -1,10 +1,12 @@
 package com.lucaskivi.cream.screens.institutions
 
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.screens.institutions.components.AccountItemData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionHeaderData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionSyncStatus
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContent
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
@@ -60,15 +62,16 @@ class InstitutionsUiTransformer(
      * Returns what [InstitutionsContent] shows for [institutions]: the empty state when there are
      * none, otherwise the list.
      *
-     * @param institutions Every linked institution with its accounts.
+     * @param institutions Every linked institution with its accounts and sync state.
      */
     fun toContent(
-        institutions: List<LinkedInstitutionWithAccounts>,
+        institutions: List<InstitutionWithSyncState>,
     ): InstitutionsContentData =
         if (institutions.isEmpty()) {
             InstitutionsContentData.Empty
         } else {
-            InstitutionsContentData.Loaded(toListItems(institutions))
+            val items = toListItems(institutions)
+            InstitutionsContentData.Loaded(items)
         }
 
     /**
@@ -82,34 +85,46 @@ class InstitutionsUiTransformer(
         "Couldn't disconnect ${institution.institutionName}. Please try again."
 
     /**
-     * Returns what an institution's header shows for [institution].
+     * Returns what an institution's header shows for [institution] and its [syncState].
      *
      * @param institution The institution to show.
+     * @param syncState The institution's transaction sync state.
      */
     fun toInstitutionHeaderData(
         institution: LinkedInstitution,
-    ): InstitutionHeaderData =
-        InstitutionHeaderData(
+        syncState: TransactionSyncState,
+    ): InstitutionHeaderData {
+        val syncStatus = when (syncState) {
+            TransactionSyncState.Idle -> InstitutionSyncStatus.Idle
+            TransactionSyncState.Syncing -> InstitutionSyncStatus.Syncing
+            is TransactionSyncState.Failed -> InstitutionSyncStatus.Failed
+        }
+        return InstitutionHeaderData(
             institution = institution,
             itemId = institution.itemId,
             name = institution.institutionName,
+            syncStatus = syncStatus,
         )
+    }
 
     /**
      * Returns the screen's list: each institution's header, then its accounts, then a divider.
      *
-     * @param institutions Every linked institution with its accounts.
+     * @param institutions Every linked institution with its accounts and sync state.
      */
     fun toListItems(
-        institutions: List<LinkedInstitutionWithAccounts>,
+        institutions: List<InstitutionWithSyncState>,
     ): List<InstitutionsListItem> =
-        institutions.flatMap { institutionWithAccounts ->
-            val institution = institutionWithAccounts.institution
-            val header = InstitutionsListItem.Header(toInstitutionHeaderData(institution))
-            val accounts = institutionWithAccounts.accounts.map { account ->
+        institutions.flatMap { item ->
+            val headerData = toInstitutionHeaderData(
+                institution = item.institution,
+                syncState = item.syncState,
+            )
+            val header = InstitutionsListItem.Header(headerData)
+            val accountItems = item.accounts.map { account ->
                 InstitutionsListItem.Account(toAccountItemData(account))
             }
-            val divider = InstitutionsListItem.Divider("${institution.itemId}-divider")
-            listOf(header) + accounts + divider
+            val divider = InstitutionsListItem.Divider("${item.institution.itemId}-divider")
+            listOf(header) + accountItems + divider
         }
 }

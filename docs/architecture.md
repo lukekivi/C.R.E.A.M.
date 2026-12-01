@@ -121,3 +121,8 @@ app-scope graph.
  from the module containers.
 6. **Consumer owned:** construct it in the screen's `<Screen>Container`. If the screen has none, add
  one.
+
+## Coroutines
+
+Inject `CreamDispatchers` (in `:core`) instead of referencing `Dispatchers`; tests pass test
+dispatchers.

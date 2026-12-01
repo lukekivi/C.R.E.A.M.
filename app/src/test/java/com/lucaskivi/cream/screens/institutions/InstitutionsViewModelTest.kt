@@ -1,11 +1,13 @@
 package com.lucaskivi.cream.screens.institutions
 
 import com.lucaskivi.cream.core.NetworkResult
+import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
-import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.lucaskivi.cream.screens.institutions.components.InstitutionHeaderData
+import com.lucaskivi.cream.screens.institutions.components.InstitutionSyncStatus
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsListItem
@@ -410,69 +412,7 @@ class InstitutionsViewModelTest {
     inner class Refresh {
 
         @Test
-        fun `refreshes then syncs every institution`() {
-            // Setup
-            stubInstitutions(listOf(chase, amex))
-            val refreshGate = CompletableDeferred<NetworkResult<Unit>>()
-            coEvery { institutionRepository.refreshInstitutions() } coAnswers { refreshGate.await() }
-            val syncedItemIds = mutableListOf<String>()
-            coEvery { institutionRepository.syncTransactions(any()) } coAnswers {
-                syncedItemIds += firstArg<String>()
-                NetworkResult.Success(Unit)
-            }
-            val viewModel = createViewModel()
-
-            // Test
-            viewModel.refresh()
-            val isRefreshingWhileRefreshing = viewModel.uiState.value.isRefreshing
-            val syncedWhileRefreshing = syncedItemIds.toList()
-            refreshGate.complete(NetworkResult.Success(Unit))
-
-            // Verify
-            assertTrue(isRefreshingWhileRefreshing)
-            assertTrue(syncedWhileRefreshing.isEmpty())
-            assertFalse(viewModel.uiState.value.isRefreshing)
-            assertNull(viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase, amex))
-                institutionRepository.refreshInstitutions()
-                institutionRepository.observeInstitutionsWithAccounts()
-                institutionRepository.syncTransactions("item1")
-                institutionRepository.syncTransactions("item2")
-            }
-        }
-
-        @Test
-        fun `shows one error dialog and still syncs the others when a sync fails`() {
-            // Setup
-            stubInstitutions(listOf(chase, amex))
-            coEvery { institutionRepository.refreshInstitutions() } returns NetworkResult.Success(Unit)
-            coEvery {
-                institutionRepository.syncTransactions("item1")
-            } returns NetworkResult.Failure(RuntimeException("sync error"))
-            coEvery { institutionRepository.syncTransactions("item2") } returns NetworkResult.Success(Unit)
-            val viewModel = createViewModel()
-            val expected = InstitutionsDialogData.Error("Couldn't sync transactions for some institutions.")
-
-            // Test
-            viewModel.refresh()
-
-            // Verify
-            assertFalse(viewModel.uiState.value.isRefreshing)
-            assertEquals(expected, viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase, amex))
-                institutionRepository.refreshInstitutions()
-                institutionRepository.observeInstitutionsWithAccounts()
-                institutionRepository.syncTransactions("item1")
-                institutionRepository.syncTransactions("item2")
-            }
-        }
-
-        @Test
-        fun `stops with an error dialog and doesn't sync when the refresh fails`() {
+        fun `shows an error dialog when the refresh fails`() {
             // Setup
             stubInstitutions(listOf(chase))
             coEvery {
@@ -487,10 +427,33 @@ class InstitutionsViewModelTest {
             // Verify
             assertFalse(viewModel.uiState.value.isRefreshing)
             assertEquals(expected, viewModel.uiState.value.dialog)
-            coVerify(exactly = 0) { institutionRepository.syncTransactions(any()) }
             coVerify {
                 institutionRepository.observeInstitutionsWithAccounts()
                 uiTransformer.toContent(listOf(chase))
+                institutionRepository.refreshInstitutions()
+            }
+        }
+
+        @Test
+        fun `shows refreshing until the refresh finishes`() {
+            // Setup
+            stubInstitutions(listOf(chase, amex))
+            val refreshGate = CompletableDeferred<NetworkResult<Unit>>()
+            coEvery { institutionRepository.refreshInstitutions() } coAnswers { refreshGate.await() }
+            val viewModel = createViewModel()
+
+            // Test
+            viewModel.refresh()
+            val isRefreshingWhileRefreshing = viewModel.uiState.value.isRefreshing
+            refreshGate.complete(NetworkResult.Success(Unit))
+
+            // Verify
+            assertTrue(isRefreshingWhileRefreshing)
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            assertNull(viewModel.uiState.value.dialog)
+            coVerify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(listOf(chase, amex))
                 institutionRepository.refreshInstitutions()
             }
         }
@@ -520,7 +483,7 @@ class InstitutionsViewModelTest {
     }
 
     private fun content(
-        institutions: List<LinkedInstitutionWithAccounts>,
+        institutions: List<InstitutionWithSyncState>,
     ): InstitutionsContentData =
         if (institutions.isEmpty()) {
             InstitutionsContentData.Empty
@@ -537,14 +500,15 @@ class InstitutionsViewModelTest {
     private fun institutionWithAccounts(
         itemId: String,
         name: String,
-    ): LinkedInstitutionWithAccounts =
-        LinkedInstitutionWithAccounts(
+    ): InstitutionWithSyncState =
+        InstitutionWithSyncState(
             accounts = emptyList(),
             institution = LinkedInstitution(institutionId = "ins_$itemId", institutionName = name, itemId = itemId),
+            syncState = TransactionSyncState.Idle,
         )
 
     private fun loaded(
-        institutions: List<LinkedInstitutionWithAccounts>,
+        institutions: List<InstitutionWithSyncState>,
     ): InstitutionsContentData.Loaded =
         InstitutionsContentData.Loaded(
             institutions.map { institutionWithAccounts ->
@@ -553,6 +517,7 @@ class InstitutionsViewModelTest {
                     institution = institution,
                     itemId = institution.itemId,
                     name = institution.institutionName,
+                    syncStatus = InstitutionSyncStatus.Idle,
                 )
                 InstitutionsListItem.Header(data)
             },
@@ -567,7 +532,7 @@ class InstitutionsViewModelTest {
     }
 
     private fun stubInstitutions(
-        institutions: List<LinkedInstitutionWithAccounts>,
+        institutions: List<InstitutionWithSyncState>,
     ) {
         every { institutionRepository.observeInstitutionsWithAccounts() } returns flowOf(institutions)
         stubContent()

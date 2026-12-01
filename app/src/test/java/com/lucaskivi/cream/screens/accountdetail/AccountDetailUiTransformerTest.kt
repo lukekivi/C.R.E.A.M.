@@ -3,6 +3,7 @@ package com.lucaskivi.cream.screens.accountdetail
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
 import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.screens.accountdetail.components.AccountDetailContentData
 import com.lucaskivi.cream.screens.accountdetail.components.AccountDetailListItem
 import com.lucaskivi.cream.screens.accountdetail.components.BalanceHeaderData
@@ -81,6 +82,66 @@ class AccountDetailUiTransformerTest {
     inner class ToListItems {
 
         @Test
+        fun `shows a syncing item above transactions that arrive mid-sync`() {
+            // Setup
+            val arrived = transaction(transactionId = "t1", date = nov9, amount = 12.5)
+            every {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+            } returns "$100.00"
+            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
+            every { currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any()) } returns "$12.50"
+            every { dateFormatter.format(date = nov9, locale = any()) } returns "Nov 9, 2026"
+            val expected = listOf(
+                AccountDetailListItem.Balance(balanceHeaderData),
+                AccountDetailListItem.Syncing,
+                AccountDetailListItem.DateHeader(date = "Nov 9, 2026", key = "2026-11-09"),
+                AccountDetailListItem.Transaction(
+                    transactionItemData(transactionId = "t1", amount = "-$12.50", isInflow = false),
+                ),
+            )
+
+            // Test
+            val result = transformer.toListItems(
+                account = account,
+                transactions = listOf(arrived),
+                syncState = TransactionSyncState.Syncing,
+            )
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+                financialAccountFormatter.formatDetails(account)
+                dateFormatter.format(date = nov9, locale = any())
+                currencyFormatter.format(amount = 12.5, isoCurrencyCode = "USD", locale = any())
+            }
+        }
+
+        @Test
+        fun `shows only a sync-failed item when a sync failed and there are no transactions`() {
+            // Setup
+            every {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+            } returns "$100.00"
+            every { financialAccountFormatter.formatDetails(account) } returns "•••• 1234 · Depository"
+            val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
+            val expected = listOf(
+                AccountDetailListItem.Balance(balanceHeaderData),
+                AccountDetailListItem.SyncFailed,
+            )
+
+            // Test
+            val result = transformer.toListItems(account = account, transactions = emptyList(), syncState = failed)
+
+            // Verify
+            assertEquals(expected, result)
+            verify {
+                currencyFormatter.format(amount = 100.0, isoCurrencyCode = "USD", locale = any())
+                financialAccountFormatter.formatDetails(account)
+            }
+        }
+
+        @Test
         fun `shows the balance and a no-transactions item when there are none`() {
             // Setup
             every {
@@ -93,7 +154,11 @@ class AccountDetailUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toListItems(account = account, transactions = emptyList())
+            val result = transformer.toListItems(
+                account = account,
+                transactions = emptyList(),
+                syncState = TransactionSyncState.Idle,
+            )
 
             // Verify
             assertEquals(expected, result)
@@ -134,7 +199,11 @@ class AccountDetailUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toListItems(account = account, transactions = listOf(newer, newerSameDay, older))
+            val result = transformer.toListItems(
+                account = account,
+                transactions = listOf(newer, newerSameDay, older),
+                syncState = TransactionSyncState.Idle,
+            )
 
             // Verify
             assertEquals(expected, result)
@@ -168,7 +237,11 @@ class AccountDetailUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toLoaded(account = account, transactions = emptyList())
+            val result = transformer.toLoaded(
+                account = account,
+                transactions = emptyList(),
+                syncState = TransactionSyncState.Idle,
+            )
 
             // Verify
             assertEquals(expected, result)
