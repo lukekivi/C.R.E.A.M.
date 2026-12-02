@@ -1,7 +1,7 @@
 ---
 id: CREAM-006
 title: Clear cached institution data on sign-out
-status: todo
+status: done
 created: 2026-10-19
 ---
 
