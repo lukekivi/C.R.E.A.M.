@@ -1,7 +1,7 @@
 ---
 id: CREAM-015
 title: Put the institution link launcher behind an abstraction we own
-status: todo
+status: done
 created: 2026-11-14
 depends-on: [CREAM-004]
 ---
