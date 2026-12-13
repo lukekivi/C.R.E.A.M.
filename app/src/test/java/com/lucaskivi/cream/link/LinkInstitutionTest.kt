@@ -3,7 +3,7 @@ package com.lucaskivi.cream.link
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.plaid.link.result.LinkError
 import com.plaid.link.result.LinkExit
-import com.plaid.link.result.LinkInstitution
+import com.plaid.link.result.LinkInstitution as PlaidLinkInstitution
 import com.plaid.link.result.LinkSuccess
 import com.plaid.link.result.LinkSuccessMetadata
 import io.mockk.every
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
-class InstitutionLinkLauncherTest {
+class LinkInstitutionTest {
 
     @Nested
     inner class ToInstitutionLinkResult {
@@ -47,7 +47,7 @@ class InstitutionLinkLauncherTest {
         fun `falls back to the generic message when both messages are blank`() {
             // Setup
             val linkResult = linkExit(errorMessage = "  ", displayMessage = null)
-            val expected = InstitutionLinkResult.Error(InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE)
+            val expected = InstitutionLinkResult.Error(LinkInstitution.FALLBACK_ERROR_MESSAGE)
 
             // Test
             val result = linkResult.toInstitutionLinkResult()
@@ -59,7 +59,7 @@ class InstitutionLinkLauncherTest {
         @Test
         fun `maps a success with an institution to Success`() {
             // Setup
-            val institution: LinkInstitution = mockk {
+            val institution: PlaidLinkInstitution = mockk {
                 every { id } returns "ins_3"
                 every { name } returns "Chase"
             }
@@ -81,7 +81,7 @@ class InstitutionLinkLauncherTest {
         fun `maps a success without an institution to the fallback Error`() {
             // Setup
             val linkResult = linkSuccess(institution = null)
-            val expected = InstitutionLinkResult.Error(InstitutionLinkLauncher.FALLBACK_ERROR_MESSAGE)
+            val expected = InstitutionLinkResult.Error(LinkInstitution.FALLBACK_ERROR_MESSAGE)
 
             // Test
             val result = linkResult.toInstitutionLinkResult()
@@ -132,7 +132,7 @@ class InstitutionLinkLauncherTest {
     }
 
     private fun linkSuccess(
-        institution: LinkInstitution?,
+        institution: PlaidLinkInstitution?,
     ): LinkSuccess {
         val metadata: LinkSuccessMetadata = mockk {
             every { this@mockk.institution } returns institution
