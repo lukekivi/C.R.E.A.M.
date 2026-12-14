@@ -40,11 +40,11 @@ The dependency graph is built by a tree of containers:
 | `DataContainer` | `:data` | `CreamApplication.onCreate()` | Each datasource module's container and the repositories.                                           |
 | `RemoteDataSourceContainer` | `:remote-datasource` | `DataContainer`, via `remoteDataSourceContainer()` | Remote datasources, and the network clients they share.                                            |
 | `LocalDataSourceContainer` | `:local-datasource` | `DataContainer`, via `localDataSourceContainer(context)` | Local datasources, and the database they share.                                                    |
-| `<Screen>Container` | `:app` | The screen's ViewModel factory | The screen's consumer-scoped dependencies, such as its UI transformer. |
+| `<Screen>Container` | `:app` | The screen's ViewModel factory | The screen's consumer-scoped dependencies, such as its UI transformer, and its runtime arguments. Every ViewModel has one, even if empty, and takes it directly. |
 
 App-scope containers are named for the layer they build (`DataContainer`,
 `RemoteDataSourceContainer`, `LocalDataSourceContainer`). Screen containers are named for their
-screen (`<Screen>Container`) and hold only consumer-scoped dependencies.
+screen (`<Screen>Container`) and hold only consumer-scoped dependencies and runtime arguments.
 
 A datasource module exposes exactly one public entry point: its container interface and the factory
 function that builds it. Datasource impls have `internal` constructors and are built only inside the
@@ -84,21 +84,25 @@ Examples: transformers, formatters, mappers. Whoever builds the consumer builds 
 which lives as long as the consumer.
 
 Consumer scope properties are provided to ViewModels via their own tightly coupled containers.
+Each ViewModel takes its screen container as a constructor parameter and reads them from it. A
+container's dependencies are constructor parameters that default to the real instance, so the
+factory builds it with no arguments and a ViewModel test passes mocks instead.
 
 ### Runtime dependencies
-To add a runtime parameter to a ViewModel, provide via the factory alongside the `dataContainer`.
+To give a ViewModel a runtime parameter, such as a nav argument, the factory takes it alongside
+the `dataContainer` and passes it to the screen container's constructor. The ViewModel reads it
+from the container, as do any consumer-scoped dependencies that need it.
 
 ```kotlin
 fun factory(
     dataContainer: DataContainer,
-    route: FooRoute,
+    accountId: String,
 ): ViewModelProvider.Factory {
+    ...
+    val container = AccountDetailContainer(accountId = accountId)
     ...
 }
 ```
-
-If a consumer-scoped dependency needs the value too, pass it to the screen container's constructor:
-`AccountContainer(accountId = route.accountId)`.
 
 ### Finding a dependency
 
@@ -119,8 +123,8 @@ app-scope graph.
  container impl, or at file level if it's process-wide.
 5. **Shared repository:** add an interface-typed property to `DataContainer`, passing it datasources
  from the module containers.
-6. **Consumer owned:** construct it in the screen's `<Screen>Container`. If the screen has none, add
- one.
+6. **Consumer owned:** add it to the screen's `<Screen>Container` as a constructor parameter that
+ defaults to the real instance.
 
 ## Coroutines
 

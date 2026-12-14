@@ -12,16 +12,10 @@ import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -30,38 +24,21 @@ import kotlinx.coroutines.launch
  * Lists every linked institution with its accounts and transaction sync state, and lets the
  * user link a new institution, refresh all of them, and disconnect one.
  *
+ * @param container The Institutions screen's consumer-scoped dependencies.
  * @param institutionRepository Source of linked institutions and the actions on them.
- * @param uiTransformer Converts institutions into what the screen shows.
  */
 class InstitutionsViewModel(
+    container: InstitutionsContainer,
     private val institutionRepository: InstitutionRepository,
-    private val uiTransformer: InstitutionsUiTransformer,
-) : ViewModel() {
-
-    /**
-     * Backing channel for [events].
-     */
-    private val eventChannel = Channel<InstitutionsEvent>(Channel.BUFFERED)
-
-    /**
-     * One-time events for the Institutions screen to act on.
-     */
-    val events: Flow<InstitutionsEvent> = eventChannel.receiveAsFlow()
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(InstitutionsUiState())
-
-    /**
-     * Observable UI state of the Institutions screen.
-     */
-    val uiState: StateFlow<InstitutionsUiState> = mutableUiState.asStateFlow()
+) : BaseViewModel<InstitutionsContainer, InstitutionsUiState, InstitutionsEvent>(
+    container = container,
+    initialUiState = InstitutionsUiState(),
+) {
 
     init {
         institutionRepository
             .observeInstitutionsWithAccounts()
-            .map(uiTransformer::toContent)
+            .map(container.uiTransformer::toContent)
             .onEach(::handleContent)
             .launchIn(viewModelScope)
     }
@@ -107,7 +84,7 @@ class InstitutionsViewModel(
      * Closes the dialog currently shown, without acting on it.
      */
     fun dismissDialog() =
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 dialog = null,
             )
@@ -121,7 +98,7 @@ class InstitutionsViewModel(
     private fun handleContent(
         content: InstitutionsContentData,
     ) {
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 content = content,
             )
@@ -136,9 +113,9 @@ class InstitutionsViewModel(
     private fun handleDisconnectFailure(
         institution: LinkedInstitution,
     ) {
-        val message = uiTransformer.toDisconnectFailedMessage(institution)
+        val message = container.uiTransformer.toDisconnectFailedMessage(institution)
         val dialog = InstitutionsDialogData.Error(message)
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 dialog = dialog,
             )
@@ -150,11 +127,11 @@ class InstitutionsViewModel(
      *
      * @param linkToken Link token the link flow runs with.
      */
-    private suspend fun handleLinkToken(
+    private fun handleLinkToken(
         linkToken: String,
     ) {
         val event = InstitutionsEvent.OpenLink(linkToken)
-        eventChannel.send(event)
+        sendEvent(event)
     }
 
     /**
@@ -164,7 +141,7 @@ class InstitutionsViewModel(
      */
     fun linkInstitution() {
         viewModelScope.launch {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     isLinkEnabled = false,
                 )
@@ -199,7 +176,7 @@ class InstitutionsViewModel(
      */
     fun refresh() {
         viewModelScope.launch {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     isRefreshing = true,
                 )
@@ -208,7 +185,7 @@ class InstitutionsViewModel(
                 is NetworkResult.Success -> null
                 is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
             }
-            mutableUiState.update {
+            updateUiState {
                 val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
                 it.copy(
                     isRefreshing = false,
@@ -226,8 +203,8 @@ class InstitutionsViewModel(
     fun requestDisconnect(
         institution: LinkedInstitution,
     ) {
-        val dialog = uiTransformer.toConfirmDisconnect(institution)
-        mutableUiState.update {
+        val dialog = container.uiTransformer.toConfirmDisconnect(institution)
+        updateUiState {
             it.copy(
                 dialog = dialog,
             )
@@ -242,7 +219,7 @@ class InstitutionsViewModel(
     private fun stopLinking(
         errorMessage: String?,
     ) =
-        mutableUiState.update {
+        updateUiState {
             val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
             it.copy(
                 isLinkEnabled = true,
@@ -282,8 +259,8 @@ class InstitutionsViewModel(
                 ): T {
                     val container = InstitutionsContainer()
                     return InstitutionsViewModel(
+                        container = container,
                         institutionRepository = dataContainer.institutionRepository,
-                        uiTransformer = container.uiTransformer,
                     ) as T
                 }
             }

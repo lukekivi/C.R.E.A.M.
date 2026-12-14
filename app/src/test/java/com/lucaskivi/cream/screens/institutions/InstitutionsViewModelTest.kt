@@ -496,8 +496,8 @@ class InstitutionsViewModelTest {
 
     private fun createViewModel() =
         InstitutionsViewModel(
+            container = InstitutionsContainer(uiTransformer = uiTransformer),
             institutionRepository = institutionRepository,
-            uiTransformer = uiTransformer,
         )
 
     private fun institutionWithAccounts(

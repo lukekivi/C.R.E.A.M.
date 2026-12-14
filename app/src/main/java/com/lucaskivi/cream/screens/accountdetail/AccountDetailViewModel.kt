@@ -9,12 +9,9 @@ import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.screens.accountdetail.components.AccountDetailContentData
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -24,30 +21,21 @@ import kotlinx.coroutines.launch
  * institution's transaction sync state, and refreshes the balance and transactions on demand.
  * Shows an error if the account stops existing.
  *
- * @param accountId The account to show.
+ * @param container The account to show and the screen's consumer-scoped dependencies.
  * @param institutionRepository Source of the account, its transactions, and their refresh.
- * @param uiTransformer Converts the account and its transactions into what the screen shows.
  */
 class AccountDetailViewModel(
-    private val accountId: String,
+    container: AccountDetailContainer,
     private val institutionRepository: InstitutionRepository,
-    private val uiTransformer: AccountDetailUiTransformer,
-) : ViewModel() {
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(AccountDetailUiState())
-
-    /**
-     * Observable UI state of the Account detail screen.
-     */
-    val uiState: StateFlow<AccountDetailUiState> = mutableUiState.asStateFlow()
+) : BaseViewModel<AccountDetailContainer, AccountDetailUiState, AccountDetailEvent>(
+    container = container,
+    initialUiState = AccountDetailUiState(),
+) {
 
     init {
         combine(
-            flow = institutionRepository.observeAccount(accountId),
-            flow2 = institutionRepository.observeTransactions(accountId),
+            flow = institutionRepository.observeAccount(container.accountId),
+            flow2 = institutionRepository.observeTransactions(container.accountId),
             transform = ::handleAccount,
         ).launchIn(viewModelScope)
     }
@@ -56,7 +44,7 @@ class AccountDetailViewModel(
      * Closes the error dialog.
      */
     fun dismissError() =
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 errorMessage = null,
             )
@@ -74,19 +62,19 @@ class AccountDetailViewModel(
         transactions: TransactionsWithSyncState,
     ) {
         if (account == null) {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     content = AccountDetailContentData.Error(ACCOUNT_MISSING_MESSAGE),
                 )
             }
         } else {
-            val title = uiTransformer.toTitle(account)
-            val content = uiTransformer.toLoaded(
+            val title = container.uiTransformer.toTitle(account)
+            val content = container.uiTransformer.toLoaded(
                 account = account,
                 transactions = transactions.transactions,
                 syncState = transactions.syncState,
             )
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     title = title,
                     content = content,
@@ -101,7 +89,7 @@ class AccountDetailViewModel(
      * the background, and their progress shows through the sync state.
      */
     fun refresh() {
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 isRefreshing = true,
             )
@@ -111,7 +99,7 @@ class AccountDetailViewModel(
                 is NetworkResult.Success -> null
                 is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
             }
-            mutableUiState.update {
+            updateUiState {
                 val shownErrorMessage = errorMessage ?: it.errorMessage
                 it.copy(
                     isRefreshing = false,
@@ -149,11 +137,10 @@ class AccountDetailViewModel(
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
                 ): T {
-                    val container = AccountDetailContainer()
+                    val container = AccountDetailContainer(accountId = accountId)
                     return AccountDetailViewModel(
-                        accountId = accountId,
+                        container = container,
                         institutionRepository = dataContainer.institutionRepository,
-                        uiTransformer = container.uiTransformer,
                     ) as T
                 }
             }
@@ -178,3 +165,7 @@ data class AccountDetailUiState(
     val title: String = "",
 )
 
+/**
+ * One-time events the Account detail screen acts on.
+ */
+sealed interface AccountDetailEvent

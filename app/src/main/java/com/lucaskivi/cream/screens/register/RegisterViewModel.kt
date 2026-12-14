@@ -7,30 +7,22 @@ import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.di.DataContainer
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.launch
 
 /**
  * Handles new account creation via email and password.
  *
  * @param authRepository Performs the underlying auth operations.
+ * @param container The registration screen's consumer-scoped dependencies.
  */
 class RegisterViewModel(
     private val authRepository: AuthRepository,
-) : ViewModel() {
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(RegisterUiState())
-
-    /**
-     * Observable UI state of the registration screen.
-     */
-    val uiState: StateFlow<RegisterUiState> = mutableUiState.asStateFlow()
+    container: RegisterContainer,
+) : BaseViewModel<RegisterContainer, RegisterUiState, RegisterEvent>(
+    container = container,
+    initialUiState = RegisterUiState(),
+) {
 
     /**
      * Attempts to create a new account with [email] and [password], updating [uiState] with the result.
@@ -46,7 +38,7 @@ class RegisterViewModel(
         password: String,
     ) {
         viewModelScope.launch {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
@@ -66,7 +58,7 @@ class RegisterViewModel(
      * Ends the account-creation request after it succeeds.
      */
     private fun handleAccountCreated() {
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 isLoading = false,
             )
@@ -82,7 +74,7 @@ class RegisterViewModel(
         cause: Throwable,
     ) {
         val errorMessage = cause.message ?: CREATE_ACCOUNT_FAILED_MESSAGE
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 isLoading = false,
                 errorMessage = errorMessage,
@@ -97,10 +89,10 @@ class RegisterViewModel(
         private const val CREATE_ACCOUNT_FAILED_MESSAGE = "Couldn't create your account. Please try again."
 
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [RegisterViewModel] from
-         * [dataContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [RegisterViewModel] from the
+         * repositories on [dataContainer] and a new [RegisterContainer].
          *
-         * @param dataContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
             dataContainer: DataContainer,
@@ -109,8 +101,13 @@ class RegisterViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    RegisterViewModel(dataContainer.authRepository) as T
+                ): T {
+                    val container = RegisterContainer()
+                    return RegisterViewModel(
+                        authRepository = dataContainer.authRepository,
+                        container = container,
+                    ) as T
+                }
             }
     }
 }
@@ -125,3 +122,8 @@ data class RegisterUiState(
     val errorMessage: String? = null,
     val isLoading: Boolean = false,
 )
+
+/**
+ * One-time events the registration screen acts on.
+ */
+sealed interface RegisterEvent

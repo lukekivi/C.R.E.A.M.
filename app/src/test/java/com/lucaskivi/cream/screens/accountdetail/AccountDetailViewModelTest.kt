@@ -359,12 +359,16 @@ class AccountDetailViewModelTest {
         }
     }
 
-    private fun createViewModel() =
-        AccountDetailViewModel(
+    private fun createViewModel(): AccountDetailViewModel {
+        val container = AccountDetailContainer(
             accountId = ACCOUNT_ID,
-            institutionRepository = institutionRepository,
             uiTransformer = uiTransformer,
         )
+        return AccountDetailViewModel(
+            container = container,
+            institutionRepository = institutionRepository,
+        )
+    }
 
     private fun loaded(
         balance: String,

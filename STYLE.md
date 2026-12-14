@@ -58,9 +58,11 @@ Properties promoted from primary-constructor parameters (`class Foo(val bar: Bar
 When a class exposes an immutable view of a mutable property, name the mutable holder `mutableX` and the public view `x`. Do not use the underscore-prefix idiom (`_x`).
 
 ```kotlin
-private val mutableUiState = MutableStateFlow(LoginUiState())
-val uiState: StateFlow<LoginUiState> = mutableUiState.asStateFlow()
+private val mutableItems = MutableStateFlow(emptyList<Item>())
+val items: StateFlow<List<Item>> = mutableItems.asStateFlow()
 ```
+
+ViewModels inherit their UI state and events backing properties from `BaseViewModel` and don't declare their own.
 
 ### Public vs. internal docs
 
@@ -126,7 +128,7 @@ A call with two or more arguments names every one of them, in main code and test
 
 ```kotlin
 val errorMessage = cause.message ?: SIGN_IN_FAILED_MESSAGE
-mutableUiState.update {
+updateUiState {
     it.copy(
         isLoading = false,
         errorMessage = errorMessage,
@@ -221,12 +223,16 @@ Inside an extension function, reference the receiver's members with an explicit 
 
 ## ViewModel formatting
 
-Every ViewModel primary constructor uses the per-line / trailing-comma format above:
+Every ViewModel extends `BaseViewModel` and takes its screen container. The primary constructor and the super call both use the per-line / trailing-comma format above:
 
 ```kotlin
 class FooViewModel(
+    container: FooContainer,
     private val someRepository: SomeRepository,
-) : ViewModel() {
+) : BaseViewModel<FooContainer, FooUiState, FooEvent>(
+    container = container,
+    initialUiState = FooUiState(),
+) {
 ```
 
 The `UiState` type is defined **below** the ViewModel class, not above. The ViewModel is the primary declaration; UiState is a supporting type.
@@ -241,9 +247,8 @@ component data that depends on business logic should all come from this.
 Each screen has one `UiState`, defined in the same file as its ViewModel, but composed of 
 [data classes](#composable-data) and other basic state. 
 
-The ViewModel holds it in a private `mutableUiState` and exposes it read-only as 
-`uiState: StateFlow<FooUiState>`. Only the ViewModel changes it, and it changes it via
-`mutableUiState.update { it.copy(...) }`.
+`BaseViewModel` holds it and exposes it read-only as `uiState: StateFlow<FooUiState>`. Only the
+ViewModel changes it, and it changes it via `updateUiState { it.copy(...) }`.
 
 #### Composable data
 
@@ -317,7 +322,7 @@ sealed interface FooListItem {
 
 UI state is produced in two ways:
 1. From domain state via a [UI transformer](#ui-transformers)
-2. Sensible defaults in the ViewModel initialization
+2. Sensible defaults in the `initialUiState` the ViewModel passes to `BaseViewModel`
 
 ### Who consumes it?
 The screen collects it with `collectAsStateWithLifecycle()` and hands each piece to the composable
@@ -350,11 +355,20 @@ data class AccountItemData(
 And the ViewModel manages it like so:
 ```kotlin
 class FooViewModel(
+    container: FooContainer,
     ...,
-    private val fooUiTransformer: FooUiTransformer,
-) : ViewModel() {
-    private val mutableUiState = MutableStateFlow(FooUiState())
-    val uiState: StateFlow<FooUiState> = mutableUiState.asStateFlow()
+) : BaseViewModel<FooContainer, FooUiState, FooEvent>(
+    container = container,
+    initialUiState = FooUiState(),
+) {
+    fun refresh() {
+        updateUiState {
+            it.copy(
+                isRefreshing = true,
+            )
+        }
+        ...
+    }
 }
 
 data class FooUiState(
@@ -366,11 +380,21 @@ data class FooUiState(
 
 ## Events
 
-A one-time instruction from a ViewModel to its screen (open an external flow, show a toast, navigate) is an event, not state. Events go on a separate `events` flow backed by a `Channel`, never in the `UiState`. The screen handles them with `EventsEffect`.
+A one-time instruction from a ViewModel to its screen (open an external flow, show a toast, navigate) is an event, not state. Events go on the `events` flow `BaseViewModel` exposes, never in the `UiState`. The ViewModel names its event type as `BaseViewModel`'s third type argument, a `<Screen>Event` sealed interface that stays empty if the screen has no events, and sends with `sendEvent(event)`. The screen handles them with `EventsEffect`.
 
 ```kotlin
-private val eventChannel = Channel<FooEvent>(Channel.BUFFERED)
-val events: Flow<FooEvent> = eventChannel.receiveAsFlow()
+class FooViewModel(
+    ...
+) : BaseViewModel<FooContainer, FooUiState, FooEvent>(
+    ...
+) {
+    private fun handleLinkToken(
+        linkToken: String,
+    ) {
+        val event = FooEvent.OpenLink(linkToken)
+        sendEvent(event)
+    }
+}
 
 sealed interface FooEvent {
     data class OpenLink(
@@ -560,10 +584,11 @@ the UI. They are named like `<Screen>UiTransformer`, e.g. `InstitutionsUiTransfo
 composable `*Data` and any `UiState` value derived from a domain model. A screen that shows nothing
 derived from a domain model has no UI transformer.
 
-- The transformer is a class in the screen package, injected through the ViewModel's constructor. The ViewModel's factory constructs it, passing its own dependencies (e.g. `CurrencyFormatter`).
+- The transformer is a class in the screen package. The screen's `<Screen>Container` constructs it, passing its own dependencies (e.g. `CurrencyFormatter`), as a constructor-parameter default. The ViewModel reads it as `container.uiTransformer`.
 - Methods are named `to<Target>`: `toAccountItemData(account)`, `toConfirmDisconnect(institution)`.
 - The respective ViewModel is the only thing that ever calls the transformer.
 
 #### Testing
-`<Screen>UiTransformerTest` covers the mapping and formatting. ViewModel tests mock the transformer 
-and verify that domain models are handed to it and its results land in the `UiState`.
+`<Screen>UiTransformerTest` covers the mapping and formatting. ViewModel tests mock the transformer,
+pass it in with `<Screen>Container(uiTransformer = uiTransformer)`, and verify that domain models are
+handed to it and its results land in the `UiState`.

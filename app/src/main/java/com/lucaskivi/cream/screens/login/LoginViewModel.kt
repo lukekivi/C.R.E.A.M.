@@ -14,30 +14,22 @@ import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.di.DataContainer
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.launch
 
 /**
  * Handles sign-in via email/password and Google Credential Manager.
  *
  * @param authRepository Performs the underlying auth operations.
+ * @param container The login screen's consumer-scoped dependencies.
  */
 class LoginViewModel(
     private val authRepository: AuthRepository,
-) : ViewModel() {
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(LoginUiState())
-
-    /**
-     * Observable UI state of the login screen.
-     */
-    val uiState: StateFlow<LoginUiState> = mutableUiState.asStateFlow()
+    container: LoginContainer,
+) : BaseViewModel<LoginContainer, LoginUiState, LoginEvent>(
+    container = container,
+    initialUiState = LoginUiState(),
+) {
 
     /**
      * Ends the sign-in request and shows why it failed.
@@ -48,7 +40,7 @@ class LoginViewModel(
         cause: Throwable,
     ) {
         val errorMessage = cause.message ?: SIGN_IN_FAILED_MESSAGE
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 isLoading = false,
                 errorMessage = errorMessage,
@@ -60,7 +52,7 @@ class LoginViewModel(
      * Ends the sign-in request after it succeeds.
      */
     private fun handleSignedIn() {
-        mutableUiState.update {
+        updateUiState {
             it.copy(
                 isLoading = false,
             )
@@ -81,7 +73,7 @@ class LoginViewModel(
         password: String,
     ) {
         viewModelScope.launch {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
@@ -110,7 +102,7 @@ class LoginViewModel(
         context: Context,
     ) {
         viewModelScope.launch {
-            mutableUiState.update {
+            updateUiState {
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
@@ -147,10 +139,10 @@ class LoginViewModel(
         private const val SIGN_IN_FAILED_MESSAGE = "Couldn't sign in. Please try again."
 
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [LoginViewModel] from
-         * [dataContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [LoginViewModel] from the
+         * repositories on [dataContainer] and a new [LoginContainer].
          *
-         * @param dataContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
             dataContainer: DataContainer,
@@ -159,8 +151,13 @@ class LoginViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    LoginViewModel(dataContainer.authRepository) as T
+                ): T {
+                    val container = LoginContainer()
+                    return LoginViewModel(
+                        authRepository = dataContainer.authRepository,
+                        container = container,
+                    ) as T
+                }
             }
     }
 }
@@ -175,3 +172,8 @@ data class LoginUiState(
     val errorMessage: String? = null,
     val isLoading: Boolean = false,
 )
+
+/**
+ * One-time events the login screen acts on.
+ */
+sealed interface LoginEvent

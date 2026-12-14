@@ -1,7 +1,7 @@
 ---
 id: CREAM-016
 title: Add a BaseViewModel for what every ViewModel repeats
-status: todo
+status: done
 created: 2026-11-14
 depends-on: [CREAM-004]
 ---

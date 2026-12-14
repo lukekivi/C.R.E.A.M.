@@ -97,7 +97,7 @@ class HomeViewModelTest {
     private fun createViewModel() =
         HomeViewModel(
             authRepository = authRepository,
+            container = HomeContainer(uiTransformer = uiTransformer),
             institutionRepository = institutionRepository,
-            uiTransformer = uiTransformer,
         )
 }
