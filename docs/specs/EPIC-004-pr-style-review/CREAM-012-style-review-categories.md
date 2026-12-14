@@ -1,7 +1,7 @@
 ---
 id: CREAM-012
 title: Build the style-review category database
-status: in-progress
+status: done
 created: 2026-10-26
 depends-on: [CREAM-011]
 ---
@@ -32,13 +32,9 @@ This ticket gives every finding a category and keeps the categories in a databas
   It also lists reviewer notes as signs of ambiguity.
 - **Docs:** the loop is described in `docs/style-review.md`.
 
-## Remaining
-
-- Collect real data, run the first report, and file tickets for what it surfaces. Then set `done`.
-
 ## Notes
 
 - Verified against the Firestore emulator: categories are created once and not overwritten by a later definition, re-reviewing a PR doesn't double-count, an undefined category gets a stand-in, and the report ranks and prints examples.
 - Categories may still fragment if the reviewer defines a near-duplicate instead of reusing one. They can be merged by hand in the Firebase console; if it becomes common, add a merge script.
 - Not yet tracked: what happened to each finding (suggestion applied, resolved, or disputed). Disputed findings would show where the reviewer is wrong. Add this if the notes alone prove too weak a signal.
-- Known first candidate: the `cream-viewmodel` skill's template breaks the ViewModel constructor, expression-body, and KDoc conventions.
+- Running the first report and acting on it is CREAM-017.

@@ -1,12 +1,12 @@
 ---
 id: CREAM-011
 title: Run the style reviewer on every PR
-status: in-progress
+status: done
 created: 2026-10-26
 depends-on: [CREAM-010]
 ---
 
-The `.github/workflows/style-review.yml` workflow runs `scripts/style-review/ci.py` on every non-draft PR when it's opened, reopened, marked ready, or pushed to.
+The `.github/workflows/style-review.yml` workflow runs `scripts/style-review/ci.py` once per PR: when a non-draft PR is opened, or when a draft is first marked ready. Later pushes aren't reviewed.
 
 ## Scope
 
@@ -14,20 +14,15 @@ The `.github/workflows/style-review.yml` workflow runs `scripts/style-review/ci.
 - **Inline comments:**
   - Only the 5 most important findings, as ranked by the reviewer. The summary lists the rest.
   - Format: `**category** message _(source)_`, plus a `suggestion` block when one is given.
-  - Each comment carries a hidden key built from the category, the file, and the flagged line's text. A re-review after a push skips findings that are already posted.
+  - Each comment carries a hidden key built from the category, the file, and the flagged line's text. A re-review skips findings that are already posted.
   - If a comment can't attach to the diff, the comments are posted one at a time, and any that still fail are listed in the summary.
 - **Summary:** one comment covering every finding, updated in place on every run.
 - **Skipped paths:** docs of any kind, tickets, ADRs, Claude configuration, eval fixtures, and generated or lock files are left out of the diff.
-- **Concurrency:** a new push cancels the in-flight review for that PR.
-- **Model:** `claude-sonnet-5-5`.
-
-## Remaining
-
-- Confirm a live run on this epic's own PR, now that federation, the `style-review` database, and the repository variables are set up: inline comments and the summary appear, and the findings land in the category database. Then set `done`.
+- **Once per PR:** a `check` job skips the review if the PR already has a summary comment, so toggling draft and ready doesn't re-review. To re-review, delete the summary comment and mark the PR draft then ready.
+- **Model:** `claude-haiku-5-5`.
 
 ## Notes
 
 - Verified locally: a `--dry-run` against a throwaway commit range produced correctly anchored comments (multi-line ones and suggestions included) and the summary.
-- Verified live, before the category database: the Claude federation and the summary comment. No live run has had findings yet, so inline review posting is unverified.
-- Not verified until the next live run: the Google federation and the Firestore writes.
+- Verified live on PRs #7–#18: every PR got a summary comment, and PRs with findings got inline comments. Firestore writes aren't guarded in `ci.py`, so successful runs with findings also confirm the Google federation and the category database writes.
 - Advisory only: the review is not a required check.
