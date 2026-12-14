@@ -45,7 +45,11 @@ class HomeViewModelTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(authRepository, institutionRepository, uiTransformer)
+        confirmVerified(
+            authRepository,
+            institutionRepository,
+            uiTransformer,
+        )
         Dispatchers.resetMain()
     }
 

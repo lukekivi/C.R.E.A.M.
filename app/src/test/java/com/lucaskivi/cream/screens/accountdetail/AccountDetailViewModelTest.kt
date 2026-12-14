@@ -68,7 +68,10 @@ class AccountDetailViewModelTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(institutionRepository, uiTransformer)
+        confirmVerified(
+            institutionRepository,
+            uiTransformer,
+        )
         Dispatchers.resetMain()
     }
 

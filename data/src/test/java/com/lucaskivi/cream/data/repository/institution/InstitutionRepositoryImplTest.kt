@@ -57,7 +57,10 @@ class InstitutionRepositoryImplTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(remote, local)
+        confirmVerified(
+            remote,
+            local,
+        )
     }
 
     @Nested

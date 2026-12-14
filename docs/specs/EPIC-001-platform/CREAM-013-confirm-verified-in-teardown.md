@@ -1,7 +1,7 @@
 ---
 id: CREAM-013
 title: Move confirmVerified into tearDown in existing tests
-status: todo
+status: done
 created: 2026-11-07
 depends-on: [CREAM-006]
 ---
