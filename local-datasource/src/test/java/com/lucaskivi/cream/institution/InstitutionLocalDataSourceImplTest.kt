@@ -14,6 +14,7 @@ import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Nested
@@ -28,6 +29,14 @@ class InstitutionLocalDataSourceImplTest {
         transformer = transformer,
     )
 
+    @AfterEach
+    fun tearDown() {
+        confirmVerified(
+            dao,
+            transformer,
+        )
+    }
+
     @Nested
     inner class DeleteAllInstitutions {
 
@@ -41,7 +50,6 @@ class InstitutionLocalDataSourceImplTest {
 
             // Verify
             coVerify { dao.deleteAllInstitutions() }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -58,7 +66,6 @@ class InstitutionLocalDataSourceImplTest {
 
             // Verify
             coVerify { dao.deleteInstitution("item1") }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -76,7 +83,6 @@ class InstitutionLocalDataSourceImplTest {
 
             // Verify
             coVerify { dao.deleteTransactions(transactionIds) }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -94,7 +100,6 @@ class InstitutionLocalDataSourceImplTest {
             // Verify
             assertEquals("cursor-abc", result)
             coVerify { dao.getTransactionCursor("item1") }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -114,7 +119,6 @@ class InstitutionLocalDataSourceImplTest {
             // Verify
             assertNull(result)
             verify { dao.observeAccount("acc1") }
-            confirmVerified(dao, transformer)
         }
 
         @Test
@@ -136,7 +140,6 @@ class InstitutionLocalDataSourceImplTest {
                 dao.observeAccount("acc1")
                 transformer.toFinancialAccount(entity)
             }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -163,7 +166,6 @@ class InstitutionLocalDataSourceImplTest {
                 dao.observeInstitutionsWithAccounts()
                 transformer.toLinkedInstitutionWithAccounts(entity)
             }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -190,7 +192,6 @@ class InstitutionLocalDataSourceImplTest {
                 dao.observeTransactions("acc1")
                 transformer.toTransaction(entity)
             }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -207,7 +208,6 @@ class InstitutionLocalDataSourceImplTest {
 
             // Verify
             coVerify { dao.saveTransactionCursor(itemId = "item1", cursor = "cursor-abc") }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -230,7 +230,6 @@ class InstitutionLocalDataSourceImplTest {
                 transformer.toFinancialAccountEntity(domain)
                 dao.upsertAccounts(listOf(entity))
             }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -263,7 +262,6 @@ class InstitutionLocalDataSourceImplTest {
                     institutionName = "Chase",
                 )
             }
-            confirmVerified(dao, transformer)
         }
     }
 
@@ -286,7 +284,6 @@ class InstitutionLocalDataSourceImplTest {
                 transformer.toTransactionEntity(domain)
                 dao.upsertTransactions(listOf(entity))
             }
-            confirmVerified(dao, transformer)
         }
     }
 }

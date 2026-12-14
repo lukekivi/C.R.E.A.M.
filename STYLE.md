@@ -477,7 +477,7 @@ When the assertion itself runs the call (e.g. `assertThrows`), there is no separ
 
 ### Confirm verified
 
-A test class with mocked collaborators calls `confirmVerified(...)` on all of them once, in its top-level `@AfterEach` `tearDown`, so any call a test didn't explicitly verify fails that test. Tests don't call it themselves. This means each test verifies every call it causes, including calls to stubbed methods.
+A test class with mocked collaborators calls `confirmVerified(...)` on all of them once, in its top-level `@AfterEach` `tearDown`, so any call a test didn't explicitly verify fails that test. Tests don't call it themselves. This means each test verifies every call it causes, including calls to stubbed methods. A `confirmVerified` call always puts each mock on its own line with a trailing comma, and the closing paren on its own line, even though tests are otherwise exempt from the call-argument rule.
 
 - "Collaborators" are the mocks injected into the class under test, plus mocks that model a call the class makes across a boundary (e.g. a callable reference). Mocks that only stand in for data values, and mocks of library internals (e.g. a Firebase `Task`), are left out.
 - A collaborator mock that a test creates itself (e.g. a callable returned by a setup helper) is out of `tearDown`'s reach, so that test confirms it at the end of its Verify section.
@@ -491,7 +491,10 @@ class InstitutionRemoteDataSourceImplTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(functions, transformer)
+        confirmVerified(
+            functions,
+            transformer,
+        )
     }
 
     @Nested
@@ -514,7 +517,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call()
                 transformer.toLinkToken(response)
             }
-            confirmVerified(callable)
+            confirmVerified(
+                callable,
+            )
         }
     }
 }

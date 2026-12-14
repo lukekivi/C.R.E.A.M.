@@ -57,7 +57,10 @@ class InstitutionsUiTransformerTest {
 
     @AfterEach
     fun tearDown() {
-        confirmVerified(currencyFormatter, financialAccountFormatter)
+        confirmVerified(
+            currencyFormatter,
+            financialAccountFormatter,
+        )
     }
 
     @Nested

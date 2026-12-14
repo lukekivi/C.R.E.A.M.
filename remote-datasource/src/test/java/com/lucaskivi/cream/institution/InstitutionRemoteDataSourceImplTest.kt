@@ -18,6 +18,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
@@ -32,6 +33,14 @@ class InstitutionRemoteDataSourceImplTest {
         functions = functions,
         transformer = transformer,
     )
+
+    @AfterEach
+    fun tearDown() {
+        confirmVerified(
+            functions,
+            transformer,
+        )
+    }
 
     @Nested
     inner class CreateLinkToken {
@@ -52,7 +61,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call()
                 transformer.toLinkToken(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -72,7 +83,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call()
                 transformer.toLinkToken(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -89,7 +102,9 @@ class InstitutionRemoteDataSourceImplTest {
                 functions.getHttpsCallable(CREATE_LINK_TOKEN)
                 callable.call()
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
     }
 
@@ -111,7 +126,9 @@ class InstitutionRemoteDataSourceImplTest {
                 functions.getHttpsCallable(DISCONNECT_INSTITUTION)
                 callable.call(expectedRequest)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -128,7 +145,9 @@ class InstitutionRemoteDataSourceImplTest {
                 functions.getHttpsCallable(DISCONNECT_INSTITUTION)
                 callable.call(any())
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
     }
 
@@ -160,7 +179,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(expectedRequest)
                 transformer.toLinkedInstitution(response = response, institutionId = "ins_3")
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -185,7 +206,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(any())
                 transformer.toLinkedInstitution(response = response, institutionId = "ins_3")
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
     }
 
@@ -214,7 +237,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call()
                 transformer.toLinkedInstitutionsWithAccounts(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
     }
 
@@ -244,7 +269,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(expectedRequest)
                 transformer.toTransactionDelta(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -263,7 +290,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(expectedRequest)
                 transformer.toTransactionDelta(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -282,7 +311,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(any())
                 transformer.toTransactionDelta(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
 
         @Test
@@ -302,7 +333,9 @@ class InstitutionRemoteDataSourceImplTest {
                 callable.call(any())
                 transformer.toTransactionDelta(response)
             }
-            confirmVerified(functions, callable, transformer)
+            confirmVerified(
+                callable,
+            )
         }
     }
 
