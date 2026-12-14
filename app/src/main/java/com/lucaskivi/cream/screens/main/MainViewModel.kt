@@ -6,12 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.model.User
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
 
 /**
  * Observes Firebase auth state and exposes it as [uiState].
@@ -20,20 +17,15 @@ import kotlinx.coroutines.flow.update
  * without each screen subscribing independently.
  *
  * @param authRepository Source of auth state.
+ * @param container The root auth observer's consumer-scoped dependencies.
  */
 class MainViewModel(
     private val authRepository: AuthRepository,
-) : ViewModel() {
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow<MainUiState>(MainUiState.Loading)
-
-    /**
-     * Observable auth state for the root navigation graph.
-     */
-    val uiState: StateFlow<MainUiState> = mutableUiState.asStateFlow()
+    container: MainContainer,
+) : BaseViewModel<MainContainer, MainUiState, MainEvent>(
+    container = container,
+    initialUiState = MainUiState.Loading,
+) {
 
     init {
         authRepository
@@ -52,15 +44,15 @@ class MainViewModel(
         user: User?,
     ) {
         val nextState = if (user == null) MainUiState.SignedOut else MainUiState.SignedIn
-        mutableUiState.update { nextState }
+        updateUiState { nextState }
     }
 
     companion object {
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [MainViewModel] from
-         * [dataContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [MainViewModel] from the
+         * repositories on [dataContainer] and a new [MainContainer].
          *
-         * @param dataContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
             dataContainer: DataContainer,
@@ -69,8 +61,13 @@ class MainViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    MainViewModel(dataContainer.authRepository) as T
+                ): T {
+                    val container = MainContainer()
+                    return MainViewModel(
+                        authRepository = dataContainer.authRepository,
+                        container = container,
+                    ) as T
+                }
             }
     }
 }
@@ -95,3 +92,8 @@ sealed interface MainUiState {
      */
     data object SignedOut : MainUiState
 }
+
+/**
+ * One-time events the root auth observer acts on.
+ */
+sealed interface MainEvent

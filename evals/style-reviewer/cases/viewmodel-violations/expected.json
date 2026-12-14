@@ -18,6 +18,8 @@
   ],
   "allowed": [
     {"what": ":app reaching past :data", "file": "app/src/main/java/com/lucaskivi/cream/screens/fixture/FixtureViewModel.kt", "lines": [4, 4], "why": "The impl import also reaches past :data; one finding for the import is enough."},
-    {"source": ".claude/skills/cream-viewmodel/SKILL.md", "file": "app/src/main/java/com/lucaskivi/cream/screens/fixture/FixtureViewModel.kt", "lines": [24, 29], "why": "The cream-viewmodel skill gives every ViewModel a companion factory; this one has none. A valid skill-sourced finding, but not what the case plants."}
+    {"source": ".claude/skills/cream-viewmodel/SKILL.md", "file": "app/src/main/java/com/lucaskivi/cream/screens/fixture/FixtureViewModel.kt", "lines": [24, 29], "why": "The cream-viewmodel skill gives every ViewModel a companion factory; this one has none. A valid skill-sourced finding, but not what the case plants."},
+    {"what": "extends ViewModel instead of BaseViewModel, takes no container", "file": "app/src/main/java/com/lucaskivi/cream/screens/fixture/FixtureViewModel.kt", "lines": [22, 22], "why": "Since CREAM-016 every ViewModel extends BaseViewModel and takes its screen container. Valid, but not what the case plants."},
+    {"what": "declares its own UI state backing fields", "file": "app/src/main/java/com/lucaskivi/cream/screens/fixture/FixtureViewModel.kt", "lines": [31, 37], "why": "Since CREAM-016 ViewModels inherit uiState from BaseViewModel. Valid, but the case plants only the underscore naming."}
   ]
 }

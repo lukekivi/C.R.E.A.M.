@@ -5,16 +5,16 @@ import com.lucaskivi.cream.ui.format.DateFormatter
 import com.lucaskivi.cream.ui.format.FinancialAccountFormatter
 
 /**
- * The consumer-scoped dependencies of the Account detail screen. Built by
- * [AccountDetailViewModel.factory], so it lives as long as the [AccountDetailViewModel] it builds.
+ * The consumer-scoped dependencies and runtime arguments of the Account detail screen.
+ *
+ * @property accountId The account the screen shows.
+ * @property uiTransformer Converts the account and its transactions into what the screen shows.
  */
-class AccountDetailContainer {
-    /**
-     * Converts the account and its transactions into what the screen shows.
-     */
-    val uiTransformer = AccountDetailUiTransformer(
+class AccountDetailContainer(
+    val accountId: String,
+    val uiTransformer: AccountDetailUiTransformer = AccountDetailUiTransformer(
         currencyFormatter = CurrencyFormatter(),
         dateFormatter = DateFormatter(),
         financialAccountFormatter = FinancialAccountFormatter(),
-    )
-}
+    ),
+)

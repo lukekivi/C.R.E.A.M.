@@ -4,28 +4,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 
 /**
  * Drives the fixture screen.
  *
  * @param authRepository Source of the signed-in user.
+ * @param container The fixture screen's consumer-scoped dependencies.
  */
 class FixtureViewModel(
     private val authRepository: AuthRepository,
-) : ViewModel() {
+    container: FixtureContainer,
+) : BaseViewModel<FixtureContainer, FixtureUiState, FixtureEvent>(
+    container = container,
+    initialUiState = FixtureUiState(),
+) {
 
     /**
-     * Mutable holder behind [uiState].
+     * Whether a user is currently signed in.
      */
-    private val mutableUiState = MutableStateFlow(FixtureUiState())
-
-    /**
-     * Current UI state.
-     */
-    val uiState: StateFlow<FixtureUiState> = mutableUiState.asStateFlow()
+    fun hasUser(): Boolean =
+        authRepository.currentUser != null
 
     /**
      * Joins [first] and [second] into one label.
@@ -40,16 +39,21 @@ class FixtureViewModel(
         first + second
 
     /**
-     * Whether a user is currently signed in.
+     * Marks a request as in flight.
      */
-    fun hasUser(): Boolean =
-        authRepository.currentUser != null
+    fun startLoading() =
+        updateUiState {
+            it.copy(
+                isLoading = true,
+            )
+        }
 
     companion object {
         /**
-         * Returns a [ViewModelProvider.Factory] that constructs [FixtureViewModel] from [dataContainer].
+         * Returns a [ViewModelProvider.Factory] that constructs [FixtureViewModel] from the
+         * repositories on [dataContainer] and a new [FixtureContainer].
          *
-         * @param dataContainer Source of the dependencies the ViewModel requires.
+         * @param dataContainer Source of the repositories the ViewModel requires.
          */
         fun factory(
             dataContainer: DataContainer,
@@ -58,8 +62,13 @@ class FixtureViewModel(
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(
                     modelClass: Class<T>,
-                ): T =
-                    FixtureViewModel(dataContainer.authRepository) as T
+                ): T {
+                    val container = FixtureContainer()
+                    return FixtureViewModel(
+                        authRepository = dataContainer.authRepository,
+                        container = container,
+                    ) as T
+                }
             }
     }
 }
@@ -72,3 +81,8 @@ class FixtureViewModel(
 data class FixtureUiState(
     val isLoading: Boolean = false,
 )
+
+/**
+ * One-time events the fixture screen acts on.
+ */
+sealed interface FixtureEvent

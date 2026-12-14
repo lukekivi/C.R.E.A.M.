@@ -1,12 +1,10 @@
 package com.lucaskivi.cream.screens.home
 
 /**
- * The consumer-scoped dependencies of the home screen. Built by [HomeViewModel.factory], so it
- * lives as long as the [HomeViewModel] it builds.
+ * The consumer-scoped dependencies of the home screen.
+ *
+ * @property uiTransformer Converts the signed-in user into what the screen shows.
  */
-class HomeContainer {
-    /**
-     * Converts the signed-in user into what the screen shows.
-     */
-    val uiTransformer = HomeUiTransformer()
-}
+class HomeContainer(
+    val uiTransformer: HomeUiTransformer = HomeUiTransformer(),
+)

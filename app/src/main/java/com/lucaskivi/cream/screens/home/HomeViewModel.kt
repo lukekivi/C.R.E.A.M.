@@ -7,10 +7,7 @@ import com.lucaskivi.cream.data.di.DataContainer
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.screens.home.components.ProfileSectionData
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -20,34 +17,25 @@ import kotlinx.coroutines.launch
  * section, and exposes [signOut] to terminate the session and clear the user's cached data.
  *
  * @param authRepository Source of the signed-in user and the sign-out action.
+ * @param container The home screen's consumer-scoped dependencies.
  * @param institutionRepository Owner of the cached institution data cleared on sign-out.
- * @param uiTransformer Converts the signed-in user into what the screen shows.
  */
 class HomeViewModel(
     private val authRepository: AuthRepository,
+    container: HomeContainer,
     private val institutionRepository: InstitutionRepository,
-    private val uiTransformer: HomeUiTransformer,
-) : ViewModel() {
-
-    /**
-     * Mutable backing flow for [uiState].
-     */
-    private val mutableUiState = MutableStateFlow(
-        HomeUiState(
-            profile = uiTransformer.toProfileSectionData(authRepository.currentUser),
-        ),
-    )
-
-    /**
-     * Observable UI state of the home screen.
-     */
-    val uiState: StateFlow<HomeUiState> = mutableUiState.asStateFlow()
+) : BaseViewModel<HomeContainer, HomeUiState, HomeEvent>(
+    container = container,
+    initialUiState = HomeUiState(
+        profile = container.uiTransformer.toProfileSectionData(authRepository.currentUser),
+    ),
+) {
 
     init {
         viewModelScope.launch {
             authRepository.authStateFlow.collect { user ->
-                val profile = uiTransformer.toProfileSectionData(user)
-                mutableUiState.update {
+                val profile = container.uiTransformer.toProfileSectionData(user)
+                updateUiState {
                     it.copy(
                         profile = profile,
                     )
@@ -85,8 +73,8 @@ class HomeViewModel(
                     val container = HomeContainer()
                     return HomeViewModel(
                         authRepository = dataContainer.authRepository,
+                        container = container,
                         institutionRepository = dataContainer.institutionRepository,
-                        uiTransformer = container.uiTransformer,
                     ) as T
                 }
             }
@@ -101,3 +89,8 @@ class HomeViewModel(
 data class HomeUiState(
     val profile: ProfileSectionData,
 )
+
+/**
+ * One-time events the home screen acts on.
+ */
+sealed interface HomeEvent
