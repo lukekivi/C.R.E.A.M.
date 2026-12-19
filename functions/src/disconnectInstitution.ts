@@ -4,7 +4,8 @@
  * Revokes the Plaid access token for an Item and deletes the Firestore
  * item doc. If Plaid reports `ITEM_NOT_FOUND` (already revoked elsewhere)
  * the Firestore doc is still deleted — the caller-visible state must
- * reach "gone."
+ * reach "gone." For the same reason an Item with no Firestore doc is
+ * already disconnected, and the call succeeds.
  *
  * Input: `{ itemId: string }`
  * Output: `{ ok: true }`
@@ -34,10 +35,9 @@ export const disconnectInstitution = onCall<Input>(
     }
 
     const ref = itemRef(uid, itemId);
-    const snap = await ref.get();
-    const item = snap.data();
-    if (!snap.exists || !item) {
-      throw new HttpsError("not-found", "No linked item with that id.");
+    const item = (await ref.get()).data();
+    if (!item) {
+      return {ok: true};
     }
 
     const plaid = getPlaidClient();
