@@ -37,7 +37,7 @@ The dependency graph is built by a tree of containers:
 
 | Container | Module | Built by | Holds                                                                                              |
 |---|---|---|----------------------------------------------------------------------------------------------------|
-| `DataContainer` | `:data` | `CreamApplication.onCreate()` | Each datasource module's container and the repositories.                                           |
+| `DataContainer` | `:data` | `CreamApplication.onCreate()` | Each datasource module's container, the repositories, and app-wide work that keeps them current, such as the refresh on sign-in. |
 | `RemoteDataSourceContainer` | `:remote-datasource` | `DataContainer`, via `remoteDataSourceContainer()` | Remote datasources, and the network clients they share.                                            |
 | `LocalDataSourceContainer` | `:local-datasource` | `DataContainer`, via `localDataSourceContainer(context)` | Local datasources, and the database they share.                                                    |
 | `<Screen>Container` | `:app` | The screen's ViewModel factory | The screen's consumer-scoped dependencies, such as its UI transformer, and its runtime arguments. Every ViewModel has one, even if empty, and takes it directly. |

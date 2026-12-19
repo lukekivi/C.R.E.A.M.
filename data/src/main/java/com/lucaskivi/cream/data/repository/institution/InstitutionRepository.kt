@@ -2,7 +2,7 @@ package com.lucaskivi.cream.data.repository.institution
 
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import kotlinx.coroutines.flow.Flow
@@ -21,7 +21,8 @@ interface InstitutionRepository {
      *
      * A running refresh and every running transaction sync are cancelled first, so none can write
      * data back afterwards. Then every institution's sync state resets to
-     * [TransactionSyncState.Idle].
+     * [TransactionSyncState.Idle], and the load state [observeInstitutionsWithAccounts] emits
+     * resets to [InstitutionsLoadState.Loading] until the next refresh ends.
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -75,11 +76,17 @@ interface InstitutionRepository {
     ): Flow<FinancialAccount?>
 
     /**
-     * Emits the full list of linked institutions, each with its financial accounts and
-     * transaction sync state. Re-emits whenever any institution or account row changes locally,
-     * or any institution's sync state changes.
+     * Emits the load state of the linked institutions, carrying the full cached list, each with
+     * its financial accounts and transaction sync state. Re-emits whenever any institution or
+     * account row changes locally, any institution's sync state changes, or the load state
+     * changes.
+     *
+     * The state is [InstitutionsLoadState.Loading] while a [refreshInstitutions] runs, whoever
+     * started it, and before the first one ends, since one starts as soon as a user signs in. When
+     * it ends the state becomes [InstitutionsLoadState.Loaded] on success or cancellation, or
+     * [InstitutionsLoadState.Failed] on failure. The cached institutions stay in every state.
      */
-    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>>
+    fun observeInstitutionsWithAccounts(): Flow<InstitutionsLoadState>
 
     /**
      * Emits all transactions for [accountId], ordered newest-first, with the transaction sync

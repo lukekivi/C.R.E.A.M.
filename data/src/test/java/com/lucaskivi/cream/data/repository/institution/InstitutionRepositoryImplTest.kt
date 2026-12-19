@@ -5,6 +5,7 @@ import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
 import com.lucaskivi.cream.core.institution.model.Transaction
@@ -27,6 +28,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -48,6 +50,11 @@ import java.time.LocalDate
 @OptIn(ExperimentalCoroutinesApi::class)
 class InstitutionRepositoryImplTest {
 
+    private val chase = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
+    private val cachedChase = listOf(LinkedInstitutionWithAccounts(accounts = emptyList(), institution = chase))
+    private val idleChase = listOf(
+        InstitutionWithSyncState(accounts = emptyList(), institution = chase, syncState = TransactionSyncState.Idle),
+    )
     private val local: InstitutionLocalDataSource = mockk(relaxed = true)
     private val remote: InstitutionRemoteDataSource = mockk()
     private val testScope = TestScope()
@@ -75,14 +82,12 @@ class InstitutionRepositoryImplTest {
             // Setup
             val gate = CompletableDeferred<NetworkResult<List<LinkedInstitutionWithAccounts>>>()
             coEvery { remote.listInstitutions() } coAnswers { gate.await() }
-            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
-            val listed = listOf(LinkedInstitutionWithAccounts(accounts = emptyList(), institution = institution))
             val refresh = async { repo.refreshInstitutions() }
             runCurrent()
 
             // Test
             repo.clearLocalCache()
-            gate.complete(NetworkResult.Success(listed))
+            gate.complete(NetworkResult.Success(cachedChase))
             runCurrent()
             val result = refresh.await()
 
@@ -191,6 +196,31 @@ class InstitutionRepositoryImplTest {
             coVerify {
                 local.getTransactionCursor("item1")
                 remote.syncTransactions(itemId = "item1", cursor = null)
+                local.deleteAllInstitutions()
+            }
+        }
+
+        @Test
+        fun `resets the load state to Loading`() = testScope.runTest {
+            // Setup
+            val states = collectLoadStates()
+            val error = RuntimeException("remote error")
+            coEvery { remote.listInstitutions() } returns NetworkResult.Failure(error)
+            val expected = listOf(
+                InstitutionsLoadState.Loading(idleChase),
+                InstitutionsLoadState.Failed(cause = error, institutions = idleChase),
+                InstitutionsLoadState.Loading(idleChase),
+            )
+
+            // Test
+            repo.refreshInstitutions()
+            repo.clearLocalCache()
+
+            // Verify
+            assertEquals(expected, states)
+            verify { local.observeInstitutionsWithAccounts() }
+            coVerify {
+                remote.listInstitutions()
                 local.deleteAllInstitutions()
             }
         }
@@ -368,9 +398,59 @@ class InstitutionRepositoryImplTest {
     inner class ObserveInstitutionsWithAccounts {
 
         @Test
+        fun `is Failed with the cached institutions when a refresh fails`() = testScope.runTest {
+            // Setup
+            val states = collectLoadStates()
+            val error = RuntimeException("remote error")
+            coEvery { remote.listInstitutions() } returns NetworkResult.Failure(error)
+            val expected = listOf(
+                InstitutionsLoadState.Loading(idleChase),
+                InstitutionsLoadState.Failed(cause = error, institutions = idleChase),
+            )
+
+            // Test
+            repo.refreshInstitutions()
+
+            // Verify
+            assertEquals(expected, states)
+            verify { local.observeInstitutionsWithAccounts() }
+            coVerify { remote.listInstitutions() }
+        }
+
+        @Test
+        fun `is Loading while a refresh runs, then Loaded once it succeeds`() = testScope.runTest {
+            // Setup
+            val states = collectLoadStates()
+            val gate = CompletableDeferred<NetworkResult<List<LinkedInstitutionWithAccounts>>>()
+            coEvery { remote.listInstitutions() } returns NetworkResult.Success(emptyList()) coAndThen { gate.await() }
+            val expectedWhileRefreshing = listOf(
+                InstitutionsLoadState.Loading(idleChase),
+                InstitutionsLoadState.Loaded(idleChase),
+                InstitutionsLoadState.Loading(idleChase),
+            )
+            val expected = expectedWhileRefreshing + InstitutionsLoadState.Loaded(idleChase)
+
+            // Test
+            repo.refreshInstitutions()
+            val refresh = async { repo.refreshInstitutions() }
+            runCurrent()
+            val statesWhileRefreshing = states.toList()
+            gate.complete(NetworkResult.Success(emptyList()))
+            refresh.await()
+
+            // Verify
+            assertEquals(expectedWhileRefreshing, statesWhileRefreshing)
+            assertEquals(expected, states)
+            verify { local.observeInstitutionsWithAccounts() }
+            verifyRefreshed(
+                institutions = emptyList(),
+                times = 2,
+            )
+        }
+
+        @Test
         fun `pairs each institution with its live sync state`() = testScope.runTest {
             // Setup
-            val chase = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
             val amex = LinkedInstitution(institutionId = "ins_10", institutionName = "Amex", itemId = "item2")
             val accounts = listOf(financialAccount())
             every { local.observeInstitutionsWithAccounts() } returns flowOf(
@@ -383,6 +463,8 @@ class InstitutionRepositoryImplTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 repo
                     .observeInstitutionsWithAccounts()
+                    .map { it.institutions }
+                    .distinctUntilChanged()
                     .toList(emissions)
             }
             val institutions = stubInstitutions("item1")
@@ -1010,6 +1092,21 @@ class InstitutionRepositoryImplTest {
                 remote.syncTransactions(itemId = "item1", cursor = null)
             }
         }
+    }
+
+    /**
+     * Collects the load states [InstitutionRepositoryImpl.observeInstitutionsWithAccounts] emits,
+     * with Chase cached and not syncing.
+     */
+    private fun TestScope.collectLoadStates(): List<InstitutionsLoadState> {
+        every { local.observeInstitutionsWithAccounts() } returns flowOf(cachedChase)
+        val states = mutableListOf<InstitutionsLoadState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            repo
+                .observeInstitutionsWithAccounts()
+                .toList(states)
+        }
+        return states
     }
 
     private fun TestScope.collectSyncStates(

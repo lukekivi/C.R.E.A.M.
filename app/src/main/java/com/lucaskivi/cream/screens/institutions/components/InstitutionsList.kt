@@ -69,6 +69,7 @@ fun InstitutionsList(
                     )
                 }
                 is InstitutionsListItem.Divider -> HorizontalDivider()
+                InstitutionsListItem.RefreshFailed -> RefreshFailed()
             }
         }
     }
@@ -113,6 +114,13 @@ sealed interface InstitutionsListItem {
         val data: InstitutionHeaderData,
     ) : InstitutionsListItem {
         override val key: String = data.itemId
+    }
+
+    /**
+     * Says the last refresh failed, above the institutions it left in place.
+     */
+    data object RefreshFailed : InstitutionsListItem {
+        override val key: String = "refresh-failed"
     }
 }
 
@@ -260,6 +268,22 @@ enum class InstitutionSyncStatus {
 }
 
 /**
+ * A small inline error saying the last refresh failed, and that pulling retries it.
+ */
+@Composable
+private fun RefreshFailed() {
+    Text(
+        text = REFRESH_FAILED_MESSAGE,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(
+            horizontal = 16.dp,
+            vertical = 12.dp,
+        ),
+    )
+}
+
+/**
  * A small status line for an institution's transaction sync: a spinner while syncing, a quiet
  * error line after a failed sync, and nothing when idle.
  *
@@ -294,3 +318,8 @@ private fun SyncStatusLine(
         }
     }
 }
+
+/**
+ * Says the last refresh of the institutions failed, and that pulling retries it.
+ */
+internal const val REFRESH_FAILED_MESSAGE = "Couldn't refresh your institutions. Pull to refresh."
