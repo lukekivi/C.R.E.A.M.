@@ -4,7 +4,6 @@ import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.catching
 import com.lucaskivi.cream.core.flatMap
-import com.lucaskivi.cream.core.map
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
@@ -20,6 +19,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -46,6 +47,12 @@ class InstitutionRepositoryImpl(
 ) : InstitutionRepository {
 
     /**
+     * The refresh currently running, or null if none is. At most one runs at a time, so an older
+     * list can't prune an institution a newer refresh just wrote. Guarded by [refreshLock].
+     */
+    private var inFlightRefresh: Deferred<NetworkResult<Unit>>? = null
+
+    /**
      * The sync currently running for each item id. At most one runs per item, so two
      * read-cursor → apply → save-cursor sequences never interleave. Guarded by its own lock.
      */
@@ -58,14 +65,21 @@ class InstitutionRepositoryImpl(
     private val coroutineScope = CoroutineScope(SupervisorJob() + dispatchers.default)
 
     /**
+     * Guards [inFlightRefresh].
+     */
+    private val refreshLock = Any()
+
+    /**
      * Sync state per item id. An absent item is [TransactionSyncState.Idle], so idle items are
      * removed rather than stored.
      */
     private val syncStates = MutableStateFlow<Map<String, TransactionSyncState>>(emptyMap())
 
     override suspend fun clearLocalCache(): NetworkResult<Unit> {
-        // Cancel before deleting, so a sync finishing late can't write the previous user's
-        // transactions back.
+        // Cancel before deleting, so a refresh or sync finishing late can't write the previous
+        // user's data back. The refresh goes first, so it can't start a sync after the rest are
+        // cancelled.
+        synchronized(refreshLock) { inFlightRefresh }?.cancelAndJoin()
         coroutineScope.coroutineContext.job.children
             .toList()
             .forEach { it.cancelAndJoin() }
@@ -82,6 +96,28 @@ class InstitutionRepositoryImpl(
         remoteDataSource
             .disconnectInstitution(itemId)
             .onSuccess { localDataSource.deleteInstitution(itemId) }
+
+    /**
+     * Fetches the institution list and makes the local cache match it, then starts a sync of
+     * every listed institution. Never throws except on cancellation, so a failed write reaches
+     * every caller sharing the refresh as a failure.
+     */
+    private suspend fun fetchAndApplyInstitutions(): NetworkResult<Unit> =
+        remoteDataSource
+            .listInstitutions()
+            .flatMap { institutions ->
+                catching {
+                    val linked = institutions.map { it.institution }
+                    val accounts = institutions.flatMap { it.accounts }
+                    localDataSource.deleteInstitutionsExcept(linked.map { it.itemId })
+                    localDataSource.upsertInstitutions(linked)
+                    localDataSource.deleteAccountsExcept(accounts.map { it.accountId })
+                    localDataSource.upsertAccounts(accounts)
+                    // Transactions reference accounts, so syncs start only once the accounts are
+                    // written.
+                    institutions.forEach { startSync(it.institution.itemId) }
+                }
+            }
 
     /**
      * Fetches the transaction delta since the stored cursor and applies it locally. Never throws
@@ -110,6 +146,15 @@ class InstitutionRepositoryImpl(
                     )
                 }
             }
+
+    /**
+     * Records the running refresh ending, so the next call starts a fresh one.
+     */
+    private fun finishRefresh() {
+        synchronized(refreshLock) {
+            inFlightRefresh = null
+        }
+    }
 
     /**
      * Records [sync] of [itemId] ending: the next call starts a fresh sync, and the item becomes
@@ -205,20 +250,33 @@ class InstitutionRepositoryImpl(
             emitAll(updates)
         }.distinctUntilChanged()
 
-    override suspend fun refreshInstitutions(): NetworkResult<Unit> =
-        remoteDataSource
-            .listInstitutions()
-            .map { institutions ->
-                val linked = institutions.map { it.institution }
-                val accounts = institutions.flatMap { it.accounts }
-                localDataSource.deleteInstitutionsExcept(linked.map { it.itemId })
-                localDataSource.upsertInstitutions(linked)
-                localDataSource.deleteAccountsExcept(accounts.map { it.accountId })
-                localDataSource.upsertAccounts(accounts)
-                // Transactions reference accounts, so syncs start only once the accounts are
-                // written.
-                institutions.forEach { startSync(it.institution.itemId) }
-            }
+    override suspend fun refreshInstitutions(): NetworkResult<Unit> {
+        val refresh = synchronized(refreshLock) {
+            inFlightRefresh ?: startRefresh()
+        }
+        refresh.start()
+        // Awaited, not owned: cancelling this caller leaves the refresh running for the others.
+        return try {
+            refresh.await()
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            NetworkResult.Failure(e)
+        }
+    }
+
+    /**
+     * Registers a new refresh as the running one and returns it, not yet started. Called only
+     * while holding [refreshLock].
+     */
+    private fun startRefresh(): Deferred<NetworkResult<Unit>> {
+        // Lazy, so it's registered before it can run, and its completion handler always finds it.
+        val refresh = coroutineScope.async(start = CoroutineStart.LAZY) {
+            fetchAndApplyInstitutions()
+        }
+        refresh.invokeOnCompletion { finishRefresh() }
+        inFlightRefresh = refresh
+        return refresh
+    }
 
     /**
      * Starts syncing [itemId]'s transactions unless a sync of it is already running, marking it

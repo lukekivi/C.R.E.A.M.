@@ -19,8 +19,9 @@ interface InstitutionRepository {
      * Clears all locally cached institution data. The backend is untouched: linked
      * institutions stay linked and repopulate on the next refresh.
      *
-     * Every running transaction sync is cancelled first, so none can write data back afterwards.
-     * Then every institution's sync state resets to [TransactionSyncState.Idle].
+     * A running refresh and every running transaction sync are cancelled first, so none can write
+     * data back afterwards. Then every institution's sync state resets to
+     * [TransactionSyncState.Idle].
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -108,8 +109,12 @@ interface InstitutionRepository {
      * [observeTransactions] emit. At most one sync runs per institution: an institution already
      * syncing isn't synced again.
      *
+     * At most one refresh runs at a time. A call made while one is running waits for it and
+     * returns its result instead of starting another. Cancelling a caller only stops its wait:
+     * the refresh carries on for everyone else.
+     *
      * @return [NetworkResult.Success] once the list is written, or [NetworkResult.Failure] if
-     *   the remote call fails.
+     *   the remote call or a local write fails, or the refresh is cancelled by [clearLocalCache].
      */
     suspend fun refreshInstitutions(): NetworkResult<Unit>
 }
