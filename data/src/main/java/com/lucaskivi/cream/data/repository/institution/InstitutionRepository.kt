@@ -16,11 +16,10 @@ import kotlinx.coroutines.flow.Flow
 interface InstitutionRepository {
 
     /**
-     * Clears all locally cached institution data. The backend is untouched: linked
-     * institutions stay linked and repopulate on the next refresh.
-     *
-     * Every running transaction sync is cancelled first, so none can write data back afterwards.
-     * Then every institution's sync state resets to [TransactionSyncState.Idle].
+     * Deletes every cached institution, account and transaction, and stops any background work
+     * that could write them back. Every institution's sync state resets to
+     * [TransactionSyncState.Idle]. The backend is untouched: linked institutions stay linked and
+     * repopulate on the next refresh.
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -99,17 +98,10 @@ interface InstitutionRepository {
     ): Flow<TransactionsWithSyncState>
 
     /**
-     * Fetches the full institution and account list from the backend and makes the local cache
-     * match it, then syncs every institution's transactions in the background. Institutions and
-     * accounts the backend no longer returns are removed from the cache with everything they own.
+     * Fetches the linked institutions and replaces the cached ones, then syncs each one's
+     * transactions in the background. Calls made while one is running share its result.
      *
-     * The syncs outlive the caller and aren't awaited. Their progress and outcome are reported
-     * only through the sync state that [observeInstitutionsWithAccounts] and
-     * [observeTransactions] emit. At most one sync runs per institution: an institution already
-     * syncing isn't synced again.
-     *
-     * @return [NetworkResult.Success] once the list is written, or [NetworkResult.Failure] if
-     *   the remote call fails.
+     * @return [NetworkResult.Success] once cached, [NetworkResult.Failure] otherwise.
      */
     suspend fun refreshInstitutions(): NetworkResult<Unit>
 }
