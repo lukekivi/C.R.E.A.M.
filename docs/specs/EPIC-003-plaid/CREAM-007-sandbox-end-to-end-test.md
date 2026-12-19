@@ -1,7 +1,7 @@
 ---
 id: CREAM-007
 title: Manual Plaid Sandbox end-to-end test
-status: todo
+status: done
 created: 2026-10-19
 depends-on: [CREAM-004, CREAM-005, CREAM-006, CREAM-014]
 ---
@@ -29,3 +29,5 @@ Walked on 2026-12-19 on a Pixel 9 Pro against the emulators. Steps 1–4, 6, and
 - **No refresh on open.** Only pull to refresh fetched from the backend, so a returning user saw the empty state until they pulled. The institutions now refresh each time a user signs in, including at app start with a saved session. `observeInstitutionsWithAccounts` emits a load state (`Loading`, `Loaded`, `Failed`) with the cached institutions, so the screen shows progress and an inline error without starting a refresh itself.
 - **Refresh never pruned.** `refreshInstitutions` only upserted, so institutions the backend no longer returned stayed cached. It now deletes the institutions and accounts missing from the backend's list. Overlapping refreshes (sign-in, pull to refresh, link) share one run, so an older list can't prune what a newer one wrote.
 - **A stale institution couldn't be disconnected.** `disconnectInstitution` threw `not-found` for an item with no Firestore doc. It now returns `{ ok: true }`, since that item is already gone.
+
+Re-walked with the fixes installed; all seven steps pass.
