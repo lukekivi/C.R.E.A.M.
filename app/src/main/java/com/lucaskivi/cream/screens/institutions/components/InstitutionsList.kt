@@ -69,6 +69,7 @@ fun InstitutionsList(
                     )
                 }
                 is InstitutionsListItem.Divider -> HorizontalDivider()
+                InstitutionsListItem.LoadFailed -> LoadFailed()
             }
         }
     }
@@ -113,6 +114,13 @@ sealed interface InstitutionsListItem {
         val data: InstitutionHeaderData,
     ) : InstitutionsListItem {
         override val key: String = data.itemId
+    }
+
+    /**
+     * Says the last load failed, above the institutions it left in place.
+     */
+    data object LoadFailed : InstitutionsListItem {
+        override val key: String = "load-failed"
     }
 }
 
@@ -260,6 +268,23 @@ enum class InstitutionSyncStatus {
 }
 
 /**
+ * A small inline error saying the shown institutions couldn't be updated, and that pulling
+ * retries.
+ */
+@Composable
+private fun LoadFailed() {
+    Text(
+        text = UPDATE_FAILED_MESSAGE,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(
+            horizontal = 16.dp,
+            vertical = 12.dp,
+        ),
+    )
+}
+
+/**
  * A small status line for an institution's transaction sync: a spinner while syncing, a quiet
  * error line after a failed sync, and nothing when idle.
  *
@@ -294,3 +319,8 @@ private fun SyncStatusLine(
         }
     }
 }
+
+/**
+ * Says the shown institutions couldn't be updated, and that pulling retries.
+ */
+private const val UPDATE_FAILED_MESSAGE = "Couldn't update your institutions. Pull to try again."

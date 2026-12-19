@@ -16,5 +16,6 @@ class CreamApplication : Application(), DataContainerProvider {
     override fun onCreate() {
         super.onCreate()
         dataContainer = DataContainer(this)
+        dataContainer.coldStartRepository.start()
     }
 }

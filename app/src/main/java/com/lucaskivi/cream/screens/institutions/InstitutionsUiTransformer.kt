@@ -2,6 +2,7 @@ package com.lucaskivi.cream.screens.institutions
 
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.screens.institutions.components.AccountItemData
@@ -59,20 +60,35 @@ class InstitutionsUiTransformer(
         )
 
     /**
-     * Returns what [InstitutionsContent] shows for [institutions]: the empty state when there are
-     * none, otherwise the list.
+     * Returns what [InstitutionsContent] shows for [loadState]: the list when there are
+     * institutions, a progress indicator while the first are loading, and otherwise the empty
+     * state. The list and the empty state say so when the last load failed. The list shows that
+     * a load is running unless a pull to refresh already shows it.
      *
-     * @param institutions Every linked institution with its accounts and sync state.
+     * @param loadState Where the linked institutions stand.
+     * @param isRefreshing Whether a pull to refresh is in progress.
      */
     fun toContent(
-        institutions: List<InstitutionWithSyncState>,
-    ): InstitutionsContentData =
-        if (institutions.isEmpty()) {
-            InstitutionsContentData.Empty
-        } else {
-            val items = toListItems(institutions)
-            InstitutionsContentData.Loaded(items)
+        loadState: InstitutionsLoadState,
+        isRefreshing: Boolean,
+    ): InstitutionsContentData {
+        val isLoadFailed = loadState is InstitutionsLoadState.Failed
+        return when {
+            loadState.institutions.isNotEmpty() -> {
+                val isLoading = loadState is InstitutionsLoadState.Loading && !isRefreshing
+                val items = toListItems(
+                    institutions = loadState.institutions,
+                    isLoadFailed = isLoadFailed,
+                )
+                InstitutionsContentData.Loaded(
+                    isLoading = isLoading,
+                    items = items,
+                )
+            }
+            loadState is InstitutionsLoadState.Loading -> InstitutionsContentData.Loading
+            else -> InstitutionsContentData.Empty(isLoadFailed)
         }
+    }
 
     /**
      * Returns the message saying [institution] couldn't be disconnected.
@@ -108,14 +124,22 @@ class InstitutionsUiTransformer(
     }
 
     /**
-     * Returns the screen's list: each institution's header, then its accounts, then a divider.
+     * Returns the screen's list: a notice if the last load failed, then for each institution its
+     * header, its accounts, and a divider.
      *
      * @param institutions Every linked institution with its accounts and sync state.
+     * @param isLoadFailed Whether the last load failed.
      */
     private fun toListItems(
         institutions: List<InstitutionWithSyncState>,
-    ): List<InstitutionsListItem> =
-        institutions.flatMap { item ->
+        isLoadFailed: Boolean,
+    ): List<InstitutionsListItem> {
+        val notice = if (isLoadFailed) {
+            InstitutionsListItem.LoadFailed
+        } else {
+            null
+        }
+        val institutionItems = institutions.flatMap { item ->
             val headerData = toInstitutionHeaderData(
                 institution = item.institution,
                 syncState = item.syncState,
@@ -127,4 +151,6 @@ class InstitutionsUiTransformer(
             val divider = InstitutionsListItem.Divider("${item.institution.itemId}-divider")
             listOf(header) + accountItems + divider
         }
+        return listOfNotNull(notice) + institutionItems
+    }
 }

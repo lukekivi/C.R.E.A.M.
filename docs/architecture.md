@@ -54,6 +54,11 @@ Repositories are built directly in `DataContainer`. They live in `:data` alongsi
 crosses a module boundary and no factory is needed. Nothing outside `:data` constructs a repository
 impl.
 
+A repository may depend on another repository, through its interface; see
+[ADR 0004](decisions/0004-repositories-may-depend-on-repositories.md). Work that must run once when
+the app starts belongs to `ColdStartRepository`, which `CreamApplication.onCreate()`
+starts right after building `DataContainer`.
+
 ViewModels need a factory for a different reason: Android constructs them, so a
 `ViewModelProvider.Factory` is the only way to pass constructor arguments.
 
