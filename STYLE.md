@@ -505,7 +505,7 @@ A test class with mocked collaborators calls `confirmVerified(...)` on all of th
 
 - "Collaborators" are the mocks injected into the class under test, plus mocks that model a call the class makes across a boundary (e.g. a callable reference). Mocks that only stand in for data values, and mocks of library internals (e.g. a Firebase `Task`), are left out.
 - A collaborator mock that a test creates itself (e.g. a callable returned by a setup helper) is out of `tearDown`'s reach, so that test confirms it at the end of its Verify section.
-- Verify all expected calls in a single `verify { }` block, listed in the order they happen. Use `coVerify` if any of them suspends. Only split into another block when the verification parameters differ, e.g. `coVerify(exactly = 0) { }` for calls that must not happen.
+- Verify non-suspend calls in one `verify { }` block and suspend calls in one `coVerify { }` block, each listed in the order they happen. A `coVerify` block holds only suspend calls. Only split further when the verification parameters differ, e.g. `coVerify(exactly = 0) { }` for calls that must not happen.
 
 ```kotlin
 class InstitutionRemoteDataSourceImplTest {
