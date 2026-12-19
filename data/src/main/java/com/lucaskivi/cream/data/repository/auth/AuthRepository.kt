@@ -34,7 +34,8 @@ interface AuthRepository {
     ): NetworkResult<User>
 
     /**
-     * Signs in with [email] and [password].
+     * Signs in with [email] and [password]. On success, starts refreshing the user's linked
+     * institutions in the background.
      *
      * @param email Email address of an existing account.
      * @param password Password for that account.
@@ -46,7 +47,8 @@ interface AuthRepository {
     ): NetworkResult<User>
 
     /**
-     * Signs in using a Google ID token obtained via Credential Manager.
+     * Signs in using a Google ID token obtained via Credential Manager. On success, starts
+     * refreshing the user's linked institutions in the background.
      *
      * @param idToken Google ID token to exchange with Firebase.
      * @return [NetworkResult.Success] with the signed-in [User], or [NetworkResult.Failure] on any error.

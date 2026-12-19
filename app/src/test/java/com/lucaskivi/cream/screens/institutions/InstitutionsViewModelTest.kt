@@ -2,6 +2,7 @@ package com.lucaskivi.cream.screens.institutions
 
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
@@ -46,6 +47,7 @@ class InstitutionsViewModelTest {
         institutionName = "Chase",
     )
     private val institutionRepository: InstitutionRepository = mockk()
+    private val noInstitutions = InstitutionsLoadState.Loaded(emptyList())
     private val uiTransformer: InstitutionsUiTransformer = mockk()
 
     @BeforeEach
@@ -68,7 +70,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `disconnects the institution awaiting confirmation`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery { institutionRepository.disconnectInstitution("item1") } returns NetworkResult.Success(Unit)
             stubConfirmDisconnect()
             val viewModel = createViewModel()
@@ -79,18 +81,18 @@ class InstitutionsViewModelTest {
 
             // Verify
             assertNull(viewModel.uiState.value.dialog)
-            coVerify {
+            verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
                 uiTransformer.toConfirmDisconnect(chase.institution)
-                institutionRepository.disconnectInstitution("item1")
             }
+            coVerify { institutionRepository.disconnectInstitution("item1") }
         }
 
         @Test
         fun `does nothing when no disconnect is awaiting confirmation`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             val viewModel = createViewModel()
 
             // Test
@@ -99,17 +101,13 @@ class InstitutionsViewModelTest {
             // Verify
             assertNull(viewModel.uiState.value.dialog)
             coVerify(exactly = 0) { institutionRepository.disconnectInstitution(any()) }
-            verify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                uiTransformer.toContent(emptyList())
-            }
+            verifyLoadStateShown(noInstitutions)
         }
 
         @Test
         fun `shows an error dialog when disconnecting fails`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery {
                 institutionRepository.disconnectInstitution("item1")
             } returns NetworkResult.Failure(RuntimeException("network"))
@@ -124,13 +122,13 @@ class InstitutionsViewModelTest {
 
             // Verify
             assertEquals(expected, viewModel.uiState.value.dialog)
-            coVerify {
+            verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
                 uiTransformer.toConfirmDisconnect(chase.institution)
-                institutionRepository.disconnectInstitution("item1")
                 uiTransformer.toDisconnectFailedMessage(chase.institution)
             }
+            coVerify { institutionRepository.disconnectInstitution("item1") }
         }
     }
 
@@ -140,7 +138,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `closes the disconnect confirmation without disconnecting`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             stubConfirmDisconnect()
             val viewModel = createViewModel()
             viewModel.requestDisconnect(chase.institution)
@@ -153,7 +151,7 @@ class InstitutionsViewModelTest {
             coVerify(exactly = 0) { institutionRepository.disconnectInstitution(any()) }
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
                 uiTransformer.toConfirmDisconnect(chase.institution)
             }
         }
@@ -161,7 +159,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `closes the error dialog`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             val viewModel = createViewModel()
             viewModel.onLinkResult(InstitutionLinkResult.Error("The bank is unavailable."))
 
@@ -170,11 +168,7 @@ class InstitutionsViewModelTest {
 
             // Verify
             assertNull(viewModel.uiState.value.dialog)
-            verify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                uiTransformer.toContent(emptyList())
-            }
+            verifyLoadStateShown(noInstitutions)
         }
     }
 
@@ -184,28 +178,31 @@ class InstitutionsViewModelTest {
         @Test
         fun `lists an institution added to the list`() {
             // Setup
-            val institutions = MutableStateFlow(listOf(chase))
-            every { institutionRepository.observeInstitutionsWithAccounts() } returns institutions
-            stubContent()
+            val before = InstitutionsLoadState.Loaded(listOf(chase))
+            val after = InstitutionsLoadState.Loaded(listOf(chase, amex))
+            val loadStates = MutableStateFlow<InstitutionsLoadState>(before)
+            every { institutionRepository.observeInstitutionsWithAccounts() } returns loadStates
+            stubUiTransformer()
             val viewModel = createViewModel()
             val expected = loaded(listOf(chase, amex))
 
             // Test
-            institutions.value = listOf(chase, amex)
+            loadStates.value = after
 
             // Verify
             assertEquals(expected, viewModel.uiState.value.content)
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase))
-                uiTransformer.toContent(listOf(chase, amex))
+                uiTransformer.toContent(loadState = before, isRefreshing = false)
+                uiTransformer.toContent(loadState = after, isRefreshing = false)
             }
         }
 
         @Test
         fun `lists every linked institution as transformed`() {
             // Setup
-            stubInstitutions(listOf(chase, amex))
+            val loadState = InstitutionsLoadState.Loaded(listOf(chase, amex))
+            stubLoadState(loadState)
             val expected = loaded(listOf(chase, amex))
 
             // Test
@@ -213,26 +210,64 @@ class InstitutionsViewModelTest {
 
             // Verify
             assertEquals(expected, viewModel.uiState.value.content)
-            verify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase, amex))
-            }
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            verifyLoadStateShown(loadState)
         }
 
         @Test
-        fun `shows empty when no institutions are linked`() {
+        fun `shows a failed load as transformed, without refreshing or a dialog`() {
             // Setup
-            stubInstitutions(emptyList())
+            val loadState = InstitutionsLoadState.Failed(
+                cause = RuntimeException("network"),
+                institutions = listOf(chase),
+            )
+            stubLoadState(loadState)
+            val expected = content(
+                loadState = loadState,
+                isRefreshing = false,
+            )
 
             // Test
             val viewModel = createViewModel()
 
             // Verify
-            assertEquals(InstitutionsContentData.Empty, viewModel.uiState.value.content)
-            verify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-            }
+            assertEquals(expected, viewModel.uiState.value.content)
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            assertNull(viewModel.uiState.value.dialog)
+            verifyLoadStateShown(loadState)
+        }
+
+        @Test
+        fun `shows empty when no institutions are linked`() {
+            // Setup
+            stubLoadState(noInstitutions)
+            val expected = InstitutionsContentData.Empty(isLoadFailed = false)
+
+            // Test
+            val viewModel = createViewModel()
+
+            // Verify
+            assertEquals(expected, viewModel.uiState.value.content)
+            verifyLoadStateShown(noInstitutions)
+        }
+
+        @Test
+        fun `shows the institutions loading without refreshing while they load`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Loading(listOf(chase))
+            stubLoadState(loadState)
+            val expected = loaded(
+                institutions = listOf(chase),
+                isLoading = true,
+            )
+
+            // Test
+            val viewModel = createViewModel()
+
+            // Verify
+            assertEquals(expected, viewModel.uiState.value.content)
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            verifyLoadStateShown(loadState)
         }
     }
 
@@ -242,7 +277,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `disables linking, then opens the link flow with the link token`() = runTest {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery { institutionRepository.createLinkToken() } returns NetworkResult.Success("lt-abc")
             val viewModel = createViewModel()
             val expected = InstitutionsEvent.OpenLink("lt-abc")
@@ -255,17 +290,14 @@ class InstitutionsViewModelTest {
             assertEquals(expected, event)
             assertFalse(viewModel.uiState.value.isLinkEnabled)
             assertNull(viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                institutionRepository.createLinkToken()
-            }
+            verifyLoadStateShown(noInstitutions)
+            coVerify { institutionRepository.createLinkToken() }
         }
 
         @Test
         fun `stops linking with an error dialog when the link token fails`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery {
                 institutionRepository.createLinkToken()
             } returns NetworkResult.Failure(RuntimeException("network"))
@@ -278,11 +310,8 @@ class InstitutionsViewModelTest {
             // Verify
             assertEquals(expected, viewModel.uiState.value.dialog)
             assertTrue(viewModel.uiState.value.isLinkEnabled)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                institutionRepository.createLinkToken()
-            }
+            verifyLoadStateShown(noInstitutions)
+            coVerify { institutionRepository.createLinkToken() }
         }
     }
 
@@ -292,7 +321,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `completes the link, then stops linking`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             val gate = CompletableDeferred<NetworkResult<Unit>>()
             coEvery { institutionRepository.createLinkToken() } returns NetworkResult.Success("lt-abc")
             coEvery {
@@ -319,9 +348,8 @@ class InstitutionsViewModelTest {
             assertFalse(isLinkEnabledWhileCompleting)
             assertTrue(viewModel.uiState.value.isLinkEnabled)
             assertNull(viewModel.uiState.value.dialog)
+            verifyLoadStateShown(noInstitutions)
             coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
                 institutionRepository.createLinkToken()
                 institutionRepository.linkInstitution(
                     publicToken = "pt",
@@ -334,7 +362,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `stops linking and shows the link flow's message on error`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery { institutionRepository.createLinkToken() } returns NetworkResult.Success("lt-abc")
             val viewModel = createViewModel()
             viewModel.linkInstitution()
@@ -346,17 +374,14 @@ class InstitutionsViewModelTest {
             // Verify
             assertTrue(viewModel.uiState.value.isLinkEnabled)
             assertEquals(expected, viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                institutionRepository.createLinkToken()
-            }
+            verifyLoadStateShown(noInstitutions)
+            coVerify { institutionRepository.createLinkToken() }
         }
 
         @Test
         fun `stops linking with an error dialog when linking fails`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery {
                 institutionRepository.linkInstitution(
                     publicToken = "pt",
@@ -378,9 +403,8 @@ class InstitutionsViewModelTest {
             // Verify
             assertTrue(viewModel.uiState.value.isLinkEnabled)
             assertEquals(expected, viewModel.uiState.value.dialog)
+            verifyLoadStateShown(noInstitutions)
             coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
                 institutionRepository.linkInstitution(
                     publicToken = "pt",
                     institutionId = "ins_3",
@@ -392,7 +416,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `stops linking without a dialog when cancelled`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             coEvery { institutionRepository.createLinkToken() } returns NetworkResult.Success("lt-abc")
             val viewModel = createViewModel()
             viewModel.linkInstitution()
@@ -403,11 +427,8 @@ class InstitutionsViewModelTest {
             // Verify
             assertTrue(viewModel.uiState.value.isLinkEnabled)
             assertNull(viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
-                institutionRepository.createLinkToken()
-            }
+            verifyLoadStateShown(noInstitutions)
+            coVerify { institutionRepository.createLinkToken() }
         }
     }
 
@@ -415,50 +436,118 @@ class InstitutionsViewModelTest {
     inner class Refresh {
 
         @Test
-        fun `shows an error dialog when the refresh fails`() {
+        fun `hides the loading bar while the pull runs, then shows it again if still loading`() {
             // Setup
-            stubInstitutions(listOf(chase))
+            val loadState = InstitutionsLoadState.Loading(listOf(chase))
+            stubLoadState(loadState)
+            val gate = CompletableDeferred<NetworkResult<Unit>>()
+            coEvery { institutionRepository.refreshInstitutions() } coAnswers { gate.await() }
+            val viewModel = createViewModel()
+            val expectedWhilePulling = loaded(
+                institutions = listOf(chase),
+                isLoading = false,
+            )
+            val expectedAfterPull = loaded(
+                institutions = listOf(chase),
+                isLoading = true,
+            )
+
+            // Test
+            viewModel.refresh()
+            val contentWhilePulling = viewModel.uiState.value.content
+            gate.complete(NetworkResult.Success(Unit))
+
+            // Verify
+            assertEquals(expectedWhilePulling, contentWhilePulling)
+            assertEquals(expectedAfterPull, viewModel.uiState.value.content)
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(loadState = loadState, isRefreshing = false)
+                uiTransformer.toContent(loadState = loadState, isRefreshing = true)
+                uiTransformer.toContent(loadState = loadState, isRefreshing = false)
+            }
+            coVerify { institutionRepository.refreshInstitutions() }
+        }
+
+        @Test
+        fun `refreshes the institutions while the pull runs`() {
+            // Setup
+            stubLoadState(noInstitutions)
+            val gate = CompletableDeferred<NetworkResult<Unit>>()
+            coEvery { institutionRepository.refreshInstitutions() } coAnswers { gate.await() }
+            val viewModel = createViewModel()
+
+            // Test
+            viewModel.refresh()
+            val isRefreshingWhilePulling = viewModel.uiState.value.isRefreshing
+            gate.complete(NetworkResult.Success(Unit))
+
+            // Verify
+            assertTrue(isRefreshingWhilePulling)
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = true)
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
+            }
+            coVerify { institutionRepository.refreshInstitutions() }
+        }
+
+        @Test
+        fun `shows a load emitted during the pull without the loading bar`() {
+            // Setup
+            val before = InstitutionsLoadState.Loaded(listOf(chase))
+            val during = InstitutionsLoadState.Loading(listOf(chase))
+            val loadStates = MutableStateFlow<InstitutionsLoadState>(before)
+            every { institutionRepository.observeInstitutionsWithAccounts() } returns loadStates
+            stubUiTransformer()
+            val gate = CompletableDeferred<NetworkResult<Unit>>()
+            coEvery { institutionRepository.refreshInstitutions() } coAnswers { gate.await() }
+            val viewModel = createViewModel()
+            viewModel.refresh()
+            val expected = loaded(
+                institutions = listOf(chase),
+                isLoading = false,
+            )
+
+            // Test
+            loadStates.value = during
+
+            // Verify
+            assertEquals(expected, viewModel.uiState.value.content)
+            assertTrue(viewModel.uiState.value.isRefreshing)
+            verify {
+                institutionRepository.observeInstitutionsWithAccounts()
+                uiTransformer.toContent(loadState = before, isRefreshing = false)
+                uiTransformer.toContent(loadState = before, isRefreshing = true)
+                uiTransformer.toContent(loadState = during, isRefreshing = true)
+            }
+            coVerify { institutionRepository.refreshInstitutions() }
+        }
+
+        @Test
+        fun `shows no dialog when the refresh fails`() {
+            // Setup
+            stubLoadState(noInstitutions)
             coEvery {
                 institutionRepository.refreshInstitutions()
             } returns NetworkResult.Failure(RuntimeException("network"))
             val viewModel = createViewModel()
-            val expected = InstitutionsDialogData.Error("Couldn't refresh your institutions.")
 
             // Test
             viewModel.refresh()
 
             // Verify
-            assertFalse(viewModel.uiState.value.isRefreshing)
-            assertEquals(expected, viewModel.uiState.value.dialog)
-            coVerify {
-                institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase))
-                institutionRepository.refreshInstitutions()
-            }
-        }
-
-        @Test
-        fun `shows refreshing until the refresh finishes`() {
-            // Setup
-            stubInstitutions(listOf(chase, amex))
-            val refreshGate = CompletableDeferred<NetworkResult<Unit>>()
-            coEvery { institutionRepository.refreshInstitutions() } coAnswers { refreshGate.await() }
-            val viewModel = createViewModel()
-
-            // Test
-            viewModel.refresh()
-            val isRefreshingWhileRefreshing = viewModel.uiState.value.isRefreshing
-            refreshGate.complete(NetworkResult.Success(Unit))
-
-            // Verify
-            assertTrue(isRefreshingWhileRefreshing)
-            assertFalse(viewModel.uiState.value.isRefreshing)
             assertNull(viewModel.uiState.value.dialog)
-            coVerify {
+            assertFalse(viewModel.uiState.value.isRefreshing)
+            verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(listOf(chase, amex))
-                institutionRepository.refreshInstitutions()
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = true)
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
             }
+            coVerify { institutionRepository.refreshInstitutions() }
         }
     }
 
@@ -468,7 +557,7 @@ class InstitutionsViewModelTest {
         @Test
         fun `asks to confirm disconnecting the institution`() {
             // Setup
-            stubInstitutions(emptyList())
+            stubLoadState(noInstitutions)
             stubConfirmDisconnect()
             val viewModel = createViewModel()
 
@@ -479,19 +568,25 @@ class InstitutionsViewModelTest {
             assertEquals(confirmDisconnectChase, viewModel.uiState.value.dialog)
             verify {
                 institutionRepository.observeInstitutionsWithAccounts()
-                uiTransformer.toContent(emptyList())
+                uiTransformer.toContent(loadState = noInstitutions, isRefreshing = false)
                 uiTransformer.toConfirmDisconnect(chase.institution)
             }
         }
     }
 
     private fun content(
-        institutions: List<InstitutionWithSyncState>,
+        loadState: InstitutionsLoadState,
+        isRefreshing: Boolean,
     ): InstitutionsContentData =
-        if (institutions.isEmpty()) {
-            InstitutionsContentData.Empty
-        } else {
-            loaded(institutions)
+        when {
+            loadState.institutions.isNotEmpty() -> {
+                loaded(
+                    institutions = loadState.institutions,
+                    isLoading = loadState is InstitutionsLoadState.Loading && !isRefreshing,
+                )
+            }
+            loadState is InstitutionsLoadState.Loading -> InstitutionsContentData.Loading
+            else -> InstitutionsContentData.Empty(isLoadFailed = loadState is InstitutionsLoadState.Failed)
         }
 
     private fun createViewModel() =
@@ -512,9 +607,11 @@ class InstitutionsViewModelTest {
 
     private fun loaded(
         institutions: List<InstitutionWithSyncState>,
+        isLoading: Boolean = false,
     ): InstitutionsContentData.Loaded =
         InstitutionsContentData.Loaded(
-            institutions.map { institutionWithAccounts ->
+            isLoading = isLoading,
+            items = institutions.map { institutionWithAccounts ->
                 val institution = institutionWithAccounts.institution
                 val data = InstitutionHeaderData(
                     institution = institution,
@@ -530,14 +627,28 @@ class InstitutionsViewModelTest {
         every { uiTransformer.toConfirmDisconnect(chase.institution) } returns confirmDisconnectChase
     }
 
-    private fun stubContent() {
-        every { uiTransformer.toContent(any()) } answers { content(firstArg()) }
+    private fun stubLoadState(
+        loadState: InstitutionsLoadState,
+    ) {
+        every { institutionRepository.observeInstitutionsWithAccounts() } returns flowOf(loadState)
+        stubUiTransformer()
     }
 
-    private fun stubInstitutions(
-        institutions: List<InstitutionWithSyncState>,
+    private fun stubUiTransformer() {
+        every { uiTransformer.toContent(loadState = any(), isRefreshing = any()) } answers {
+            content(
+                loadState = firstArg(),
+                isRefreshing = secondArg(),
+            )
+        }
+    }
+
+    private fun verifyLoadStateShown(
+        loadState: InstitutionsLoadState,
     ) {
-        every { institutionRepository.observeInstitutionsWithAccounts() } returns flowOf(institutions)
-        stubContent()
+        verify {
+            institutionRepository.observeInstitutionsWithAccounts()
+            uiTransformer.toContent(loadState = loadState, isRefreshing = false)
+        }
     }
 }

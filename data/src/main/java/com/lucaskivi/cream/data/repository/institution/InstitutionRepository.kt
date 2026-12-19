@@ -2,7 +2,7 @@ package com.lucaskivi.cream.data.repository.institution
 
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import kotlinx.coroutines.flow.Flow
@@ -18,8 +18,9 @@ interface InstitutionRepository {
     /**
      * Deletes every cached institution, account and transaction, and stops any background work
      * that could write them back. Every institution's sync state resets to
-     * [TransactionSyncState.Idle]. The backend is untouched: linked institutions stay linked and
-     * repopulate on the next refresh.
+     * [TransactionSyncState.Idle], and the load state [observeInstitutionsWithAccounts] emits
+     * resets to [InstitutionsLoadState.Loaded]. The backend is untouched: linked institutions
+     * stay linked and repopulate on the next refresh.
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -73,11 +74,10 @@ interface InstitutionRepository {
     ): Flow<FinancialAccount?>
 
     /**
-     * Emits the full list of linked institutions, each with its financial accounts and
-     * transaction sync state. Re-emits whenever any institution or account row changes locally,
-     * or any institution's sync state changes.
+     * Emits the load state of the linked institutions, with every cached institution, its
+     * accounts and its transaction sync state. Re-emits whenever any of them changes.
      */
-    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>>
+    fun observeInstitutionsWithAccounts(): Flow<InstitutionsLoadState>
 
     /**
      * Emits all transactions for [accountId], ordered newest-first, with the transaction sync
@@ -104,4 +104,10 @@ interface InstitutionRepository {
      * @return [NetworkResult.Success] once cached, [NetworkResult.Failure] otherwise.
      */
     suspend fun refreshInstitutions(): NetworkResult<Unit>
+
+    /**
+     * Starts refreshing the linked institutions without waiting for the result. Its progress
+     * shows in [observeInstitutionsWithAccounts].
+     */
+    fun refreshInstitutionsAsync()
 }

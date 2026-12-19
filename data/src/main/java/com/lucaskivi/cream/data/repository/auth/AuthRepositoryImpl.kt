@@ -3,7 +3,9 @@ package com.lucaskivi.cream.data.repository.auth
 import com.lucaskivi.cream.auth.AuthDataSource
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.map
+import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.data.model.User
+import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -13,9 +15,11 @@ import kotlinx.coroutines.flow.map
  * Delegates to [authDataSource] and maps datasource [User]s into the data-layer domain type.
  *
  * @param authDataSource Underlying Firebase auth datasource.
+ * @param institutionRepository Repository whose institutions are refreshed on sign-in.
  */
 class AuthRepositoryImpl(
     private val authDataSource: AuthDataSource,
+    private val institutionRepository: InstitutionRepository,
 ) : AuthRepository {
 
     override val authStateFlow: Flow<User?> = authDataSource.authStateFlow.map { it?.toDomainUser() }
@@ -44,6 +48,7 @@ class AuthRepositoryImpl(
                 password = password,
             )
             .map { it.toDomainUser() }
+            .onSuccess { institutionRepository.refreshInstitutionsAsync() }
 
     override suspend fun signInWithGoogle(
         idToken: String,
@@ -51,6 +56,7 @@ class AuthRepositoryImpl(
         authDataSource
             .signInWithGoogle(idToken)
             .map { it.toDomainUser() }
+            .onSuccess { institutionRepository.refreshInstitutionsAsync() }
 
     override fun signOut() =
         authDataSource.signOut()

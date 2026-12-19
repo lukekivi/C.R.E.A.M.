@@ -3,7 +3,7 @@ package com.lucaskivi.cream.screens.institutions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.lucaskivi.cream.core.NetworkResult
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
@@ -13,16 +13,17 @@ import com.lucaskivi.cream.link.model.InstitutionLinkResult
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentData
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
 import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the Institutions screen.
  *
- * Lists every linked institution with its accounts and transaction sync state, and lets the
- * user link a new institution, refresh all of them, and disconnect one.
+ * Lists every linked institution with its accounts and transaction sync state, along with
+ * whether they're loading or failed to load, and lets the user link a new institution, pull to
+ * refresh all of them, and disconnect one.
  *
  * @param container The Institutions screen's consumer-scoped dependencies.
  * @param institutionRepository Source of linked institutions and the actions on them.
@@ -35,12 +36,21 @@ class InstitutionsViewModel(
     initialUiState = InstitutionsUiState(),
 ) {
 
+    /**
+     * Whether a pull to refresh the user started is in progress.
+     */
+    private val isPullToRefreshRunning = MutableStateFlow(false)
+
     init {
-        institutionRepository
-            .observeInstitutionsWithAccounts()
-            .map(container.uiTransformer::toContent)
-            .onEach(::handleContent)
-            .launchIn(viewModelScope)
+        combine(
+            flow = institutionRepository.observeInstitutionsWithAccounts(),
+            flow2 = isPullToRefreshRunning,
+        ) { loadState, isRefreshing ->
+            showContent(
+                loadState = loadState,
+                isRefreshing = isRefreshing,
+            )
+        }.launchIn(viewModelScope)
     }
 
     /**
@@ -89,21 +99,6 @@ class InstitutionsViewModel(
                 dialog = null,
             )
         }
-
-    /**
-     * Shows [content] as the screen's content.
-     *
-     * @param content What the screen's body shows.
-     */
-    private fun handleContent(
-        content: InstitutionsContentData,
-    ) {
-        updateUiState {
-            it.copy(
-                content = content,
-            )
-        }
-    }
 
     /**
      * Shows an error dialog saying [institution] couldn't be disconnected.
@@ -170,28 +165,16 @@ class InstitutionsViewModel(
     }
 
     /**
-     * Refreshes every institution's accounts and balances, showing an error dialog if it fails.
-     * Transactions sync in the background, and their progress shows through each institution's
-     * sync state.
+     * Refreshes every institution's accounts and balances when the user pulls to refresh, showing
+     * the pull's own progress until it ends. Its outcome shows through the institutions' load
+     * state. Transactions sync in the background, and their progress shows through each
+     * institution's sync state.
      */
     fun refresh() {
+        isPullToRefreshRunning.value = true
         viewModelScope.launch {
-            updateUiState {
-                it.copy(
-                    isRefreshing = true,
-                )
-            }
-            val errorMessage = when (institutionRepository.refreshInstitutions()) {
-                is NetworkResult.Success -> null
-                is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
-            }
-            updateUiState {
-                val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
-                it.copy(
-                    isRefreshing = false,
-                    dialog = dialog,
-                )
-            }
+            institutionRepository.refreshInstitutions()
+            isPullToRefreshRunning.value = false
         }
     }
 
@@ -207,6 +190,29 @@ class InstitutionsViewModel(
         updateUiState {
             it.copy(
                 dialog = dialog,
+            )
+        }
+    }
+
+    /**
+     * Shows the institutions in [loadState], whether they're loading or failed to load, and
+     * whether a pull to refresh is in progress.
+     *
+     * @param loadState Where the linked institutions stand.
+     * @param isRefreshing Whether a pull to refresh is in progress.
+     */
+    private fun showContent(
+        loadState: InstitutionsLoadState,
+        isRefreshing: Boolean,
+    ) {
+        val content = container.uiTransformer.toContent(
+            loadState = loadState,
+            isRefreshing = isRefreshing,
+        )
+        updateUiState {
+            it.copy(
+                content = content,
+                isRefreshing = isRefreshing,
             )
         }
     }
@@ -232,11 +238,6 @@ class InstitutionsViewModel(
          * Message shown when the picked institution can't be linked.
          */
         private const val LINK_FAILED_MESSAGE = "Couldn't link the institution. Please try again."
-
-        /**
-         * Message shown when refreshing the institutions fails.
-         */
-        private const val REFRESH_FAILED_MESSAGE = "Couldn't refresh your institutions."
 
         /**
          * Message shown when a link token can't be fetched.

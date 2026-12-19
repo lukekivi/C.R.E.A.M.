@@ -4,6 +4,8 @@ import android.content.Context
 import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.auth.AuthRepositoryImpl
+import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepository
+import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepositoryImpl
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepositoryImpl
 import com.lucaskivi.cream.local.LocalDataSourceContainer
@@ -40,12 +42,6 @@ class DataContainer(
         remoteDataSourceContainer()
 
     /**
-     * Singleton [AuthRepository] for the app.
-     */
-    val authRepository: AuthRepository =
-        AuthRepositoryImpl(remoteDataSourceContainer.auth)
-
-    /**
      * Singleton [InstitutionRepository] for the app.
      */
     val institutionRepository: InstitutionRepository =
@@ -53,5 +49,23 @@ class DataContainer(
             dispatchers = dispatchers,
             localDataSource = localDataSourceContainer.institution,
             remoteDataSource = remoteDataSourceContainer.institution,
+        )
+
+    /**
+     * Singleton [AuthRepository] for the app.
+     */
+    val authRepository: AuthRepository =
+        AuthRepositoryImpl(
+            authDataSource = remoteDataSourceContainer.auth,
+            institutionRepository = institutionRepository,
+        )
+
+    /**
+     * Singleton [ColdStartRepository] for the app.
+     */
+    val coldStartRepository: ColdStartRepository =
+        ColdStartRepositoryImpl(
+            authRepository = authRepository,
+            institutionRepository = institutionRepository,
         )
 }

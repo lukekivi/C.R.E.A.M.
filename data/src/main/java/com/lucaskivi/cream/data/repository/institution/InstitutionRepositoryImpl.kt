@@ -7,6 +7,7 @@ import com.lucaskivi.cream.core.flatMap
 import com.lucaskivi.cream.core.onSuccess
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import com.lucaskivi.cream.institution.InstitutionLocalDataSource
@@ -70,6 +71,12 @@ class InstitutionRepositoryImpl(
     private val refreshLock = Any()
 
     /**
+     * Where the latest refresh stands, whoever started it. [RefreshStatus.Loading] only while one
+     * runs.
+     */
+    private val refreshStatus = MutableStateFlow<RefreshStatus>(RefreshStatus.Loaded)
+
+    /**
      * Sync state per item id. An absent item is [TransactionSyncState.Idle], so idle items are
      * removed rather than stored.
      */
@@ -84,6 +91,7 @@ class InstitutionRepositoryImpl(
             .toList()
             .forEach { it.cancelAndJoin() }
         syncStates.value = emptyMap()
+        refreshStatus.value = RefreshStatus.Loaded
         return catching { localDataSource.deleteAllInstitutions() }
     }
 
@@ -148,6 +156,33 @@ class InstitutionRepositoryImpl(
             }
 
     /**
+     * Records [refresh] ending: the next call starts a fresh refresh, and the status becomes
+     * [RefreshStatus.Loaded] on success or cancellation, or [RefreshStatus.Failed] on a failed
+     * result or an unexpected throw.
+     *
+     * @param refresh The refresh that ended.
+     * @param cause Why the refresh was cancelled or threw, or null if it completed normally.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun finishRefresh(
+        refresh: Deferred<NetworkResult<Unit>>,
+        cause: Throwable?,
+    ) {
+        synchronized(refreshLock) {
+            inFlightRefresh = null
+            refreshStatus.value = when (cause) {
+                null -> {
+                    refresh
+                        .getCompleted()
+                        .toRefreshStatus()
+                }
+                is CancellationException -> RefreshStatus.Loaded
+                else -> RefreshStatus.Failed(cause)
+            }
+        }
+    }
+
+    /**
      * Records [sync] of [itemId] ending: the next call starts a fresh sync, and the item becomes
      * [TransactionSyncState.Idle] on success or cancellation, or [TransactionSyncState.Failed]
      * on a failed result or an unexpected throw.
@@ -201,18 +236,20 @@ class InstitutionRepositoryImpl(
     ): Flow<FinancialAccount?> =
         localDataSource.observeAccount(accountId)
 
-    override fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>> =
+    override fun observeInstitutionsWithAccounts(): Flow<InstitutionsLoadState> =
         combine(
             flow = localDataSource.observeInstitutionsWithAccounts(),
             flow2 = syncStates,
-        ) { institutions, states ->
-            institutions.map { linked ->
+            flow3 = refreshStatus,
+        ) { institutions, states, status ->
+            val withSyncStates = institutions.map { linked ->
                 InstitutionWithSyncState(
                     accounts = linked.accounts,
                     institution = linked.institution,
                     syncState = states.syncStateOf(linked.institution.itemId),
                 )
             }
+            status.toLoadState(withSyncStates)
         }.distinctUntilChanged()
 
     override fun observeTransactions(
@@ -242,10 +279,7 @@ class InstitutionRepositoryImpl(
         }.distinctUntilChanged()
 
     override suspend fun refreshInstitutions(): NetworkResult<Unit> {
-        val refresh = synchronized(refreshLock) {
-            inFlightRefresh ?: startRefresh()
-        }
-        refresh.start()
+        val refresh = runningRefresh()
         // Awaited, not owned: cancelling this caller leaves the refresh running for the others.
         return try {
             refresh.await()
@@ -253,6 +287,21 @@ class InstitutionRepositoryImpl(
             currentCoroutineContext().ensureActive()
             NetworkResult.Failure(e)
         }
+    }
+
+    override fun refreshInstitutionsAsync() {
+        runningRefresh()
+    }
+
+    /**
+     * Returns the refresh currently running, starting one if none is.
+     */
+    private fun runningRefresh(): Deferred<NetworkResult<Unit>> {
+        val refresh = synchronized(refreshLock) {
+            inFlightRefresh ?: startRefresh()
+        }
+        refresh.start()
+        return refresh
     }
 
     /**
@@ -264,12 +313,14 @@ class InstitutionRepositoryImpl(
         val refresh = coroutineScope.async(start = CoroutineStart.LAZY) {
             fetchAndApplyInstitutions()
         }
-        refresh.invokeOnCompletion {
-            synchronized(refreshLock) {
-                inFlightRefresh = null
-            }
+        refresh.invokeOnCompletion { cause ->
+            finishRefresh(
+                refresh = refresh,
+                cause = cause,
+            )
         }
         inFlightRefresh = refresh
+        refreshStatus.value = RefreshStatus.Loading
         return refresh
     }
 
@@ -314,6 +365,34 @@ class InstitutionRepositoryImpl(
         this[itemId] ?: TransactionSyncState.Idle
 
     /**
+     * Returns the load state this status gives [institutions].
+     *
+     * @param institutions The cached institutions, each with its sync state.
+     */
+    private fun RefreshStatus.toLoadState(
+        institutions: List<InstitutionWithSyncState>,
+    ): InstitutionsLoadState =
+        when (this) {
+            is RefreshStatus.Failed -> {
+                InstitutionsLoadState.Failed(
+                    cause = this.cause,
+                    institutions = institutions,
+                )
+            }
+            RefreshStatus.Loaded -> InstitutionsLoadState.Loaded(institutions)
+            RefreshStatus.Loading -> InstitutionsLoadState.Loading(institutions)
+        }
+
+    /**
+     * Returns the status this refresh result leaves the institutions in.
+     */
+    private fun NetworkResult<Unit>.toRefreshStatus(): RefreshStatus =
+        when (this) {
+            is NetworkResult.Success -> RefreshStatus.Loaded
+            is NetworkResult.Failure -> RefreshStatus.Failed(this.cause)
+        }
+
+    /**
      * Returns the sync state this sync result leaves an item in.
      */
     private fun NetworkResult<Unit>.toSyncOutcome(): TransactionSyncState =
@@ -321,4 +400,29 @@ class InstitutionRepositoryImpl(
             is NetworkResult.Success -> TransactionSyncState.Idle
             is NetworkResult.Failure -> TransactionSyncState.Failed(this.cause)
         }
+
+    /**
+     * Where the latest refresh stands, without the institutions it applies to.
+     */
+    private sealed interface RefreshStatus {
+
+        /**
+         * No refresh is running, and the last one failed.
+         *
+         * @param cause Why the last refresh failed.
+         */
+        data class Failed(
+            val cause: Throwable,
+        ) : RefreshStatus
+
+        /**
+         * No refresh is running, and the last one didn't fail.
+         */
+        data object Loaded : RefreshStatus
+
+        /**
+         * A refresh is running.
+         */
+        data object Loading : RefreshStatus
+    }
 }
