@@ -99,8 +99,9 @@ interface InstitutionRepository {
     ): Flow<TransactionsWithSyncState>
 
     /**
-     * Fetches the full institution and account list from the backend and writes it to the
-     * local cache, then syncs every institution's transactions in the background.
+     * Fetches the full institution and account list from the backend and makes the local cache
+     * match it, then syncs every institution's transactions in the background. Institutions and
+     * accounts the backend no longer returns are removed from the cache with everything they own.
      *
      * The syncs outlive the caller and aren't awaited. Their progress and outcome are reported
      * only through the sync state that [observeInstitutionsWithAccounts] and

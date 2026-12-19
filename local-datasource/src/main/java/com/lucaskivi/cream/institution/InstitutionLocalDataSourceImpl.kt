@@ -21,6 +21,12 @@ class InstitutionLocalDataSourceImpl internal constructor(
     private val transformer: InstitutionEntityTransformer,
 ) : InstitutionLocalDataSource {
 
+    override suspend fun deleteAccountsExcept(
+        accountIds: List<String>,
+    ) {
+        dao.deleteAccountsExcept(accountIds)
+    }
+
     override suspend fun deleteAllInstitutions() {
         dao.deleteAllInstitutions()
     }
@@ -29,6 +35,12 @@ class InstitutionLocalDataSourceImpl internal constructor(
         itemId: String,
     ) {
         dao.deleteInstitution(itemId)
+    }
+
+    override suspend fun deleteInstitutionsExcept(
+        itemIds: List<String>,
+    ) {
+        dao.deleteInstitutionsExcept(itemIds)
     }
 
     override suspend fun deleteTransactions(
