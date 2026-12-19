@@ -3,7 +3,7 @@ package com.lucaskivi.cream.screens.institutions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.lucaskivi.cream.core.NetworkResult
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.onFailure
 import com.lucaskivi.cream.core.onSuccess
@@ -14,15 +14,15 @@ import com.lucaskivi.cream.screens.institutions.components.InstitutionsContentDa
 import com.lucaskivi.cream.screens.institutions.components.InstitutionsDialogData
 import com.lucaskivi.cream.ui.viewmodel.BaseViewModel
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
  * ViewModel for the Institutions screen.
  *
- * Lists every linked institution with its accounts and transaction sync state, and lets the
- * user link a new institution, refresh all of them, and disconnect one.
+ * Lists every linked institution with its accounts and transaction sync state, along with
+ * whether they're being refreshed or failed to refresh, and lets the user link a new institution,
+ * refresh all of them, and disconnect one.
  *
  * @param container The Institutions screen's consumer-scoped dependencies.
  * @param institutionRepository Source of linked institutions and the actions on them.
@@ -38,8 +38,7 @@ class InstitutionsViewModel(
     init {
         institutionRepository
             .observeInstitutionsWithAccounts()
-            .map(container.uiTransformer::toContent)
-            .onEach(::handleContent)
+            .onEach(::handleLoadState)
             .launchIn(viewModelScope)
     }
 
@@ -91,21 +90,6 @@ class InstitutionsViewModel(
         }
 
     /**
-     * Shows [content] as the screen's content.
-     *
-     * @param content What the screen's body shows.
-     */
-    private fun handleContent(
-        content: InstitutionsContentData,
-    ) {
-        updateUiState {
-            it.copy(
-                content = content,
-            )
-        }
-    }
-
-    /**
      * Shows an error dialog saying [institution] couldn't be disconnected.
      *
      * @param institution The institution that failed to disconnect.
@@ -132,6 +116,25 @@ class InstitutionsViewModel(
     ) {
         val event = InstitutionsEvent.OpenLink(linkToken)
         sendEvent(event)
+    }
+
+    /**
+     * Shows the institutions in [loadState], and whether they're being refreshed or failed to
+     * refresh.
+     *
+     * @param loadState Where the linked institutions stand.
+     */
+    private fun handleLoadState(
+        loadState: InstitutionsLoadState,
+    ) {
+        val content = container.uiTransformer.toContent(loadState)
+        val isRefreshing = container.uiTransformer.toIsRefreshing(loadState)
+        updateUiState {
+            it.copy(
+                content = content,
+                isRefreshing = isRefreshing,
+            )
+        }
     }
 
     /**
@@ -170,28 +173,13 @@ class InstitutionsViewModel(
     }
 
     /**
-     * Refreshes every institution's accounts and balances, showing an error dialog if it fails.
-     * Transactions sync in the background, and their progress shows through each institution's
-     * sync state.
+     * Refreshes every institution's accounts and balances. Its progress and outcome show through
+     * the institutions' load state, like any other refresh. Transactions sync in the background,
+     * and their progress shows through each institution's sync state.
      */
     fun refresh() {
         viewModelScope.launch {
-            updateUiState {
-                it.copy(
-                    isRefreshing = true,
-                )
-            }
-            val errorMessage = when (institutionRepository.refreshInstitutions()) {
-                is NetworkResult.Success -> null
-                is NetworkResult.Failure -> REFRESH_FAILED_MESSAGE
-            }
-            updateUiState {
-                val dialog = errorMessage?.let(InstitutionsDialogData::Error) ?: it.dialog
-                it.copy(
-                    isRefreshing = false,
-                    dialog = dialog,
-                )
-            }
+            institutionRepository.refreshInstitutions()
         }
     }
 
@@ -234,11 +222,6 @@ class InstitutionsViewModel(
         private const val LINK_FAILED_MESSAGE = "Couldn't link the institution. Please try again."
 
         /**
-         * Message shown when refreshing the institutions fails.
-         */
-        private const val REFRESH_FAILED_MESSAGE = "Couldn't refresh your institutions."
-
-        /**
          * Message shown when a link token can't be fetched.
          */
         private const val START_LINK_FAILED_MESSAGE = "Couldn't start linking. Please try again."
@@ -274,7 +257,7 @@ class InstitutionsViewModel(
  * @property dialog Dialog shown over the screen, or null if none.
  * @property isLinkEnabled Whether the user can start linking a new institution; false while one
  *   is being linked.
- * @property isRefreshing Whether a pull to refresh is in progress.
+ * @property isRefreshing Whether the institutions are being refreshed, whoever started it.
  */
 data class InstitutionsUiState(
     val content: InstitutionsContentData = InstitutionsContentData.Loading,

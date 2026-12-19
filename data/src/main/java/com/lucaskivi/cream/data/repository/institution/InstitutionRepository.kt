@@ -2,7 +2,7 @@ package com.lucaskivi.cream.data.repository.institution
 
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
-import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.core.institution.model.TransactionsWithSyncState
 import kotlinx.coroutines.flow.Flow
@@ -19,8 +19,10 @@ interface InstitutionRepository {
      * Clears all locally cached institution data. The backend is untouched: linked
      * institutions stay linked and repopulate on the next refresh.
      *
-     * Every running transaction sync is cancelled first, so none can write data back afterwards.
-     * Then every institution's sync state resets to [TransactionSyncState.Idle].
+     * A running refresh and every running transaction sync are cancelled first, so none can write
+     * data back afterwards. Then every institution's sync state resets to
+     * [TransactionSyncState.Idle], and the load state [observeInstitutionsWithAccounts] emits
+     * resets to [InstitutionsLoadState.Loading] until the next refresh ends.
      *
      * @return [NetworkResult.Success] on success, or [NetworkResult.Failure] if the local cache
      *   could not be cleared.
@@ -74,11 +76,17 @@ interface InstitutionRepository {
     ): Flow<FinancialAccount?>
 
     /**
-     * Emits the full list of linked institutions, each with its financial accounts and
-     * transaction sync state. Re-emits whenever any institution or account row changes locally,
-     * or any institution's sync state changes.
+     * Emits the load state of the linked institutions, carrying the full cached list, each with
+     * its financial accounts and transaction sync state. Re-emits whenever any institution or
+     * account row changes locally, any institution's sync state changes, or the load state
+     * changes.
+     *
+     * The state is [InstitutionsLoadState.Loading] while a [refreshInstitutions] runs, whoever
+     * started it, and before the first one ends, since one starts as soon as a user signs in. When
+     * it ends the state becomes [InstitutionsLoadState.Loaded] on success or cancellation, or
+     * [InstitutionsLoadState.Failed] on failure. The cached institutions stay in every state.
      */
-    fun observeInstitutionsWithAccounts(): Flow<List<InstitutionWithSyncState>>
+    fun observeInstitutionsWithAccounts(): Flow<InstitutionsLoadState>
 
     /**
      * Emits all transactions for [accountId], ordered newest-first, with the transaction sync
@@ -99,16 +107,21 @@ interface InstitutionRepository {
     ): Flow<TransactionsWithSyncState>
 
     /**
-     * Fetches the full institution and account list from the backend and writes it to the
-     * local cache, then syncs every institution's transactions in the background.
+     * Fetches the full institution and account list from the backend and makes the local cache
+     * match it, then syncs every institution's transactions in the background. Institutions and
+     * accounts the backend no longer returns are removed from the cache with everything they own.
      *
      * The syncs outlive the caller and aren't awaited. Their progress and outcome are reported
      * only through the sync state that [observeInstitutionsWithAccounts] and
      * [observeTransactions] emit. At most one sync runs per institution: an institution already
      * syncing isn't synced again.
      *
+     * At most one refresh runs at a time. A call made while one is running waits for it and
+     * returns its result instead of starting another. Cancelling a caller only stops its wait:
+     * the refresh carries on for everyone else.
+     *
      * @return [NetworkResult.Success] once the list is written, or [NetworkResult.Failure] if
-     *   the remote call fails.
+     *   the remote call or a local write fails, or the refresh is cancelled by [clearLocalCache].
      */
     suspend fun refreshInstitutions(): NetworkResult<Unit>
 }

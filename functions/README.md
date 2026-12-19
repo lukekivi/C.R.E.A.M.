@@ -192,7 +192,7 @@ Output:
 { "ok": true }
 ```
 
-Notes: revokes the access token at Plaid (`itemRemove`), then deletes the Firestore doc. If Plaid reports `ITEM_NOT_FOUND` (already revoked elsewhere) the Firestore doc is still deleted — caller-visible state must reach "gone."
+Notes: revokes the access token at Plaid (`itemRemove`), then deletes the Firestore doc. If Plaid reports `ITEM_NOT_FOUND` (already revoked elsewhere) the Firestore doc is still deleted — caller-visible state must reach "gone." An `itemId` with no Firestore doc is already gone, so the call returns `{ "ok": true }` rather than failing.
 
 ## Plaid Sandbox test credentials
 

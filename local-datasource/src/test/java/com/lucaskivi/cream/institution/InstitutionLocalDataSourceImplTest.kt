@@ -38,6 +38,23 @@ class InstitutionLocalDataSourceImplTest {
     }
 
     @Nested
+    inner class DeleteAccountsExcept {
+
+        @Test
+        fun `deletes the accounts that aren't kept`() = runTest {
+            // Setup
+            val accountIds = listOf("acc1", "acc2")
+            coJustRun { dao.deleteAccountsExcept(any()) }
+
+            // Test
+            dataSource.deleteAccountsExcept(accountIds)
+
+            // Verify
+            coVerify { dao.deleteAccountsExcept(accountIds) }
+        }
+    }
+
+    @Nested
     inner class DeleteAllInstitutions {
 
         @Test
@@ -66,6 +83,23 @@ class InstitutionLocalDataSourceImplTest {
 
             // Verify
             coVerify { dao.deleteInstitution("item1") }
+        }
+    }
+
+    @Nested
+    inner class DeleteInstitutionsExcept {
+
+        @Test
+        fun `deletes the institutions that aren't kept`() = runTest {
+            // Setup
+            val itemIds = listOf("item1", "item2")
+            coJustRun { dao.deleteInstitutionsExcept(any()) }
+
+            // Test
+            dataSource.deleteInstitutionsExcept(itemIds)
+
+            // Verify
+            coVerify { dao.deleteInstitutionsExcept(itemIds) }
         }
     }
 

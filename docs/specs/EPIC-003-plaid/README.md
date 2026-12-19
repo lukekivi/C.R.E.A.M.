@@ -1,7 +1,7 @@
 ---
 id: EPIC-003
 title: Link institutions through Plaid
-status: in-progress
+status: done
 created: 2026-10-19
 ---
 

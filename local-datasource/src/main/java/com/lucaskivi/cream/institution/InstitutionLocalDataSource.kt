@@ -12,6 +12,15 @@ import kotlinx.coroutines.flow.Flow
 interface InstitutionLocalDataSource {
 
     /**
+     * Deletes every account whose ID isn't in [accountIds], along with its transactions.
+     *
+     * @param accountIds IDs of the accounts to keep.
+     */
+    suspend fun deleteAccountsExcept(
+        accountIds: List<String>,
+    )
+
+    /**
      * Deletes every institution along with all of their accounts, transactions, and stored
      * transaction cursors, leaving the local cache empty.
      */
@@ -25,6 +34,16 @@ interface InstitutionLocalDataSource {
      */
     suspend fun deleteInstitution(
         itemId: String,
+    )
+
+    /**
+     * Deletes every institution whose item ID isn't in [itemIds], along with all of its accounts
+     * and their transactions.
+     *
+     * @param itemIds Item IDs of the institutions to keep.
+     */
+    suspend fun deleteInstitutionsExcept(
+        itemIds: List<String>,
     )
 
     /**

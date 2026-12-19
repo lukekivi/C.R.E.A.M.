@@ -22,7 +22,8 @@ import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 
 /**
  * The Institutions screen's body: a progress indicator until the institutions load, an offer to
- * link one when none are linked, then the list.
+ * link one when none are linked, then the list. Both the offer and the list say so when the last
+ * refresh failed.
  *
  * @param data What the body shows.
  * @param isLinkEnabled Whether the user can start linking; the empty state's button is disabled
@@ -41,9 +42,10 @@ fun InstitutionsContent(
 ) {
     when (data) {
         InstitutionsContentData.Loading -> LoadingState()
-        InstitutionsContentData.Empty -> {
+        is InstitutionsContentData.Empty -> {
             EmptyState(
                 isLinkEnabled = isLinkEnabled,
+                isRefreshFailed = data.isRefreshFailed,
                 onLinkInstitution = onLinkInstitution,
             )
         }
@@ -64,8 +66,13 @@ sealed interface InstitutionsContentData {
 
     /**
      * No institutions are linked.
+     *
+     * @property isRefreshFailed Whether the last refresh failed, so there may be institutions it
+     *   couldn't load.
      */
-    data object Empty : InstitutionsContentData
+    data class Empty(
+        val isRefreshFailed: Boolean,
+    ) : InstitutionsContentData
 
     /**
      * At least one institution is linked.
@@ -87,11 +94,13 @@ sealed interface InstitutionsContentData {
  * still works on it.
  *
  * @param isLinkEnabled Whether the user can start linking; the button is disabled otherwise.
+ * @param isRefreshFailed Whether to say above the offer that the last refresh failed.
  * @param onLinkInstitution Called when the user taps "Link an institution".
  */
 @Composable
 private fun EmptyState(
     isLinkEnabled: Boolean,
+    isRefreshFailed: Boolean,
     onLinkInstitution: () -> Unit,
 ) {
     Column(
@@ -102,6 +111,15 @@ private fun EmptyState(
             .verticalScroll(rememberScrollState())
             .padding(24.dp),
     ) {
+        if (isRefreshFailed) {
+            Text(
+                text = REFRESH_FAILED_MESSAGE,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             text = "No linked institutions yet",
             style = MaterialTheme.typography.titleMedium,

@@ -3,6 +3,7 @@ package com.lucaskivi.cream.screens.institutions
 import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
 import com.lucaskivi.cream.core.institution.model.InstitutionWithSyncState
+import com.lucaskivi.cream.core.institution.model.InstitutionsLoadState
 import com.lucaskivi.cream.core.institution.model.LinkedInstitution
 import com.lucaskivi.cream.core.institution.model.TransactionSyncState
 import com.lucaskivi.cream.screens.institutions.components.AccountItemData
@@ -19,6 +20,8 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
@@ -30,6 +33,12 @@ class InstitutionsUiTransformerTest {
         itemId = "item1",
         name = "Chase",
         syncStatus = InstitutionSyncStatus.Idle,
+    )
+    private val chaseContent = InstitutionsContentData.Loaded(
+        listOf(
+            InstitutionsListItem.Header(chaseHeader),
+            InstitutionsListItem.Divider("item1-divider"),
+        ),
     )
     private val checking = FinancialAccount(
         accountId = "acc1",
@@ -87,6 +96,7 @@ class InstitutionsUiTransformerTest {
             // Setup
             val failed = TransactionSyncState.Failed(RuntimeException("sync error"))
             val institution = InstitutionWithSyncState(accounts = emptyList(), institution = chase, syncState = failed)
+            val loadState = InstitutionsLoadState.Loaded(listOf(institution))
             val failedHeader = chaseHeader.copy(
                 syncStatus = InstitutionSyncStatus.Failed,
             )
@@ -98,7 +108,7 @@ class InstitutionsUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toContent(listOf(institution))
+            val result = transformer.toContent(loadState)
 
             // Verify
             assertEquals(expected, result)
@@ -130,6 +140,7 @@ class InstitutionsUiTransformerTest {
                     syncState = TransactionSyncState.Syncing,
                 ),
             )
+            val loadState = InstitutionsLoadState.Loaded(institutions)
             val expected = InstitutionsContentData.Loaded(
                 listOf(
                     InstitutionsListItem.Header(chaseHeader),
@@ -141,7 +152,7 @@ class InstitutionsUiTransformerTest {
             )
 
             // Test
-            val result = transformer.toContent(institutions)
+            val result = transformer.toContent(loadState)
 
             // Verify
             assertEquals(expected, result)
@@ -152,12 +163,73 @@ class InstitutionsUiTransformerTest {
         }
 
         @Test
-        fun `shows the empty state when no institutions are linked`() {
+        fun `shows the cached institutions below a refresh failure notice`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Failed(
+                cause = RuntimeException("network"),
+                institutions = listOf(idleChase()),
+            )
+            val items = listOf(InstitutionsListItem.RefreshFailed) + chaseContent.items
+            val expected = InstitutionsContentData.Loaded(items)
+
             // Test
-            val result = transformer.toContent(emptyList())
+            val result = transformer.toContent(loadState)
 
             // Verify
-            assertEquals(InstitutionsContentData.Empty, result)
+            assertEquals(expected, result)
+        }
+
+        @Test
+        fun `shows the cached institutions while loading`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Loading(listOf(idleChase()))
+
+            // Test
+            val result = transformer.toContent(loadState)
+
+            // Verify
+            assertEquals(chaseContent, result)
+        }
+
+        @Test
+        fun `shows the empty state saying the refresh failed when it failed with none cached`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Failed(
+                cause = RuntimeException("network"),
+                institutions = emptyList(),
+            )
+            val expected = InstitutionsContentData.Empty(isRefreshFailed = true)
+
+            // Test
+            val result = transformer.toContent(loadState)
+
+            // Verify
+            assertEquals(expected, result)
+        }
+
+        @Test
+        fun `shows the empty state when no institutions are linked`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Loaded(emptyList())
+            val expected = InstitutionsContentData.Empty(isRefreshFailed = false)
+
+            // Test
+            val result = transformer.toContent(loadState)
+
+            // Verify
+            assertEquals(expected, result)
+        }
+
+        @Test
+        fun `shows the loading state while the first institutions load`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Loading(emptyList())
+
+            // Test
+            val result = transformer.toContent(loadState)
+
+            // Verify
+            assertEquals(InstitutionsContentData.Loading, result)
         }
     }
 
@@ -173,4 +245,45 @@ class InstitutionsUiTransformerTest {
             assertEquals("Couldn't disconnect Chase. Please try again.", result)
         }
     }
+
+    @Nested
+    inner class ToIsRefreshing {
+
+        @Test
+        fun `is false once loaded or failed`() {
+            // Setup
+            val loaded = InstitutionsLoadState.Loaded(emptyList())
+            val failed = InstitutionsLoadState.Failed(
+                cause = RuntimeException("network"),
+                institutions = emptyList(),
+            )
+
+            // Test
+            val isRefreshingWhenLoaded = transformer.toIsRefreshing(loaded)
+            val isRefreshingWhenFailed = transformer.toIsRefreshing(failed)
+
+            // Verify
+            assertFalse(isRefreshingWhenLoaded)
+            assertFalse(isRefreshingWhenFailed)
+        }
+
+        @Test
+        fun `is true while loading`() {
+            // Setup
+            val loadState = InstitutionsLoadState.Loading(emptyList())
+
+            // Test
+            val result = transformer.toIsRefreshing(loadState)
+
+            // Verify
+            assertTrue(result)
+        }
+    }
+
+    private fun idleChase(): InstitutionWithSyncState =
+        InstitutionWithSyncState(
+            accounts = emptyList(),
+            institution = chase,
+            syncState = TransactionSyncState.Idle,
+        )
 }
