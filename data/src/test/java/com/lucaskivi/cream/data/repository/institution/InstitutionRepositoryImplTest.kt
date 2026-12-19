@@ -631,6 +631,34 @@ class InstitutionRepositoryImplTest {
         }
 
         @Test
+        fun `replaces the cached institutions and accounts with the remote ones`() = testScope.runTest {
+            // Setup
+            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
+            val accounts = listOf(financialAccount())
+            val institutions = listOf(LinkedInstitutionWithAccounts(accounts = accounts, institution = institution))
+            coEvery { remote.listInstitutions() } returns NetworkResult.Success(institutions)
+            coEvery { local.getTransactionCursor("item1") } returns null
+            coEvery {
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            } returns NetworkResult.Failure(RuntimeException())
+
+            // Test
+            val result = refreshAndSync()
+
+            // Verify
+            assertInstanceOf(NetworkResult.Success::class.java, result)
+            coVerify {
+                remote.listInstitutions()
+                local.deleteInstitutionsExcept(listOf("item1"))
+                local.upsertInstitutions(listOf(institution))
+                local.deleteAccountsExcept(accounts.map { it.accountId })
+                local.upsertAccounts(accounts)
+                local.getTransactionCursor("item1")
+                remote.syncTransactions(itemId = "item1", cursor = null)
+            }
+        }
+
+        @Test
         fun `returns failure and doesn't sync when remote fails`() = testScope.runTest {
             // Setup
             val error = RuntimeException("remote error")
@@ -642,6 +670,7 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertInstanceOf(NetworkResult.Failure::class.java, result)
             coVerify(exactly = 0) {
+                local.deleteInstitutionsExcept(any())
                 local.upsertInstitutions(any())
                 remote.syncTransactions(itemId = any(), cursor = any())
             }
@@ -718,32 +747,6 @@ class InstitutionRepositoryImplTest {
             coVerify(exactly = 2) {
                 local.upsertTransactions(delta.added + delta.modified)
                 local.deleteTransactions(delta.removedIds)
-            }
-        }
-
-        @Test
-        fun `upserts institutions and accounts from remote`() = testScope.runTest {
-            // Setup
-            val institution = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
-            val accounts = listOf(financialAccount())
-            val institutions = listOf(LinkedInstitutionWithAccounts(accounts = accounts, institution = institution))
-            coEvery { remote.listInstitutions() } returns NetworkResult.Success(institutions)
-            coEvery { local.getTransactionCursor("item1") } returns null
-            coEvery {
-                remote.syncTransactions(itemId = "item1", cursor = null)
-            } returns NetworkResult.Failure(RuntimeException())
-
-            // Test
-            val result = refreshAndSync()
-
-            // Verify
-            assertInstanceOf(NetworkResult.Success::class.java, result)
-            coVerify {
-                remote.listInstitutions()
-                local.upsertInstitutions(listOf(institution))
-                local.upsertAccounts(accounts)
-                local.getTransactionCursor("item1")
-                remote.syncTransactions(itemId = "item1", cursor = null)
             }
         }
     }
@@ -1003,7 +1006,9 @@ class InstitutionRepositoryImplTest {
     ) {
         coVerify(exactly = times) {
             remote.listInstitutions()
+            local.deleteInstitutionsExcept(institutions.map { it.itemId })
             local.upsertInstitutions(institutions)
+            local.deleteAccountsExcept(emptyList())
             local.upsertAccounts(emptyList())
         }
     }

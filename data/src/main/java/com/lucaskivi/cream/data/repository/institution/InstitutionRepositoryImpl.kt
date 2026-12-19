@@ -209,8 +209,12 @@ class InstitutionRepositoryImpl(
         remoteDataSource
             .listInstitutions()
             .map { institutions ->
-                localDataSource.upsertInstitutions(institutions.map { it.institution })
-                localDataSource.upsertAccounts(institutions.flatMap { it.accounts })
+                val linked = institutions.map { it.institution }
+                val accounts = institutions.flatMap { it.accounts }
+                localDataSource.deleteInstitutionsExcept(linked.map { it.itemId })
+                localDataSource.upsertInstitutions(linked)
+                localDataSource.deleteAccountsExcept(accounts.map { it.accountId })
+                localDataSource.upsertAccounts(accounts)
                 // Transactions reference accounts, so syncs start only once the accounts are
                 // written.
                 institutions.forEach { startSync(it.institution.itemId) }

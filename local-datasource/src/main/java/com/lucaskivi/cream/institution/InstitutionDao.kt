@@ -16,6 +16,16 @@ import kotlinx.coroutines.flow.Flow
 interface InstitutionDao {
 
     /**
+     * Deletes every account whose ID isn't in [accountIds] and, via cascade, its transactions.
+     *
+     * @param accountIds IDs of the accounts to keep.
+     */
+    @Query("DELETE FROM financial_account WHERE accountId NOT IN (:accountIds)")
+    suspend fun deleteAccountsExcept(
+        accountIds: List<String>,
+    )
+
+    /**
      * Deletes every institution and, via cascade, all accounts and transactions. Stored
      * transaction cursors go with their institution rows.
      */
@@ -31,6 +41,17 @@ interface InstitutionDao {
     @Query("DELETE FROM linked_institution WHERE itemId = :itemId")
     suspend fun deleteInstitution(
         itemId: String,
+    )
+
+    /**
+     * Deletes every institution whose item ID isn't in [itemIds] and, via cascade, all of its
+     * accounts and their transactions.
+     *
+     * @param itemIds Item IDs of the institutions to keep.
+     */
+    @Query("DELETE FROM linked_institution WHERE itemId NOT IN (:itemIds)")
+    suspend fun deleteInstitutionsExcept(
+        itemIds: List<String>,
     )
 
     /**
