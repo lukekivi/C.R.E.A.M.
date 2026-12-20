@@ -4,6 +4,7 @@ import android.content.Context
 import com.lucaskivi.cream.core.CreamDispatchers
 import com.lucaskivi.cream.data.repository.auth.AuthRepository
 import com.lucaskivi.cream.data.repository.auth.AuthRepositoryImpl
+import com.lucaskivi.cream.data.repository.auth.AuthRepositoryTransformer
 import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepository
 import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepositoryImpl
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
@@ -58,6 +59,7 @@ class DataContainer(
         AuthRepositoryImpl(
             authDataSource = remoteDataSourceContainer.auth,
             institutionRepository = institutionRepository,
+            transformer = AuthRepositoryTransformer(),
         )
 
     /**

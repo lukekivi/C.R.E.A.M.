@@ -574,14 +574,27 @@ Impls have an `internal constructor` and are built only in the module's containe
 
 ## Transformers
 
+Datasource impls, repository impls, and screens keep their conversions in transformers, as the subsections below describe. Elsewhere, a conversion that nothing needs to mock can be a `private` or `internal` extension function in the file that uses it.
+
 ### Datasource transformers
 
 When a datasource impl converts raw payloads (callable responses, API bodies) into models, that conversion lives in a `<Feature>Transformer` class in the same package, e.g. `InstitutionTransformer`. Keeping it out of the impl makes the mapping testable and lets impl tests mock it.
 
 - The transformer is an `internal` class injected through the impl's constructor; the module's container passes the real one.
 - Impl tests mock the transformer. They verify what is sent to the backend, that the response is handed to the transformer, and that the transformer's result (or failure) is returned.
-- Outside datasource impls and screens, a conversion that nothing needs to mock can be a `private` or `internal` extension function in the file that uses it.
 - Helpers that aren't specific to one feature, such as casts, go in a neutral extensions file in the module (e.g. `com.lucaskivi.cream.remote.CastExtensions`), not in the transformer.
+
+### Repository transformers
+
+When a repository impl converts state it doesn't own (datasource results and models) into state it owns (domain models, the state it exposes), that conversion lives in a `<Feature>RepositoryTransformer` class in the repository's package, e.g. `AuthRepositoryTransformer`.
+
+- A conversion that takes any state the repository doesn't own goes in the transformer, even when it combines that with state the repository owns. The repository resolves its own state into public values (e.g. an item's `TransactionSyncState`) before handing it over, so the transformer never sees private types.
+- A conversion whose inputs are all the repository's own state (private types, its in-memory state, or values it has already built) stays a `private` extension in the impl.
+- The transformer is an `internal` class. The impl takes it through an `internal constructor`, and `DataContainer` passes a fresh one.
+- Methods are named `to<Target>`: `toUser(user)`, `toTransactionsWithSyncState(transactions, syncState)`.
+
+#### Testing
+`<Feature>RepositoryTransformerTest` covers the mapping. Impl tests mock the transformer, confirm it in `tearDown`, verify that datasource results (and resolved own state) are handed to it, and check that its results are returned or exposed.
 
 ### UI transformers
 

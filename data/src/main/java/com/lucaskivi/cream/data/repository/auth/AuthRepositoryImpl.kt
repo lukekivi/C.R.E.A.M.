@@ -12,20 +12,20 @@ import kotlinx.coroutines.flow.map
 /**
  * Production implementation of [AuthRepository].
  *
- * Delegates to [authDataSource] and maps datasource [User]s into the data-layer domain type.
- *
  * @param authDataSource Underlying Firebase auth datasource.
  * @param institutionRepository Repository whose institutions are refreshed on sign-in.
+ * @param transformer Converts datasource users into the [User]s this repository returns.
  */
-class AuthRepositoryImpl(
+class AuthRepositoryImpl internal constructor(
     private val authDataSource: AuthDataSource,
     private val institutionRepository: InstitutionRepository,
+    private val transformer: AuthRepositoryTransformer,
 ) : AuthRepository {
 
-    override val authStateFlow: Flow<User?> = authDataSource.authStateFlow.map { it?.toDomainUser() }
+    override val authStateFlow: Flow<User?> = authDataSource.authStateFlow.map { it?.let(transformer::toUser) }
 
     override val currentUser: User?
-        get() = authDataSource.currentUser?.toDomainUser()
+        get() = authDataSource.currentUser?.let(transformer::toUser)
 
     override suspend fun createUserWithEmail(
         email: String,
@@ -36,7 +36,7 @@ class AuthRepositoryImpl(
                 email = email,
                 password = password,
             )
-            .map { it.toDomainUser() }
+            .map(transformer::toUser)
 
     override suspend fun signInWithEmail(
         email: String,
@@ -47,7 +47,7 @@ class AuthRepositoryImpl(
                 email = email,
                 password = password,
             )
-            .map { it.toDomainUser() }
+            .map(transformer::toUser)
             .onSuccess { institutionRepository.refreshInstitutionsAsync() }
 
     override suspend fun signInWithGoogle(
@@ -55,19 +55,9 @@ class AuthRepositoryImpl(
     ): NetworkResult<User> =
         authDataSource
             .signInWithGoogle(idToken)
-            .map { it.toDomainUser() }
+            .map(transformer::toUser)
             .onSuccess { institutionRepository.refreshInstitutionsAsync() }
 
     override fun signOut() =
         authDataSource.signOut()
 }
-
-/**
- * Maps a datasource-layer [User][com.lucaskivi.cream.model.User] into the data-layer domain [User].
- */
-private fun com.lucaskivi.cream.model.User.toDomainUser() =
-    User(
-        displayName = displayName,
-        email = email,
-        uid = uid,
-    )
