@@ -7,6 +7,7 @@ Firebase Cloud Functions backend for the CREAM Android app. Holds Plaid access t
 ```
 functions/
 ├── package.json, tsconfig.json, .gitignore
+├── test/                           contract tests against ../contracts/
 └── src/
     ├── index.ts                    re-exports the five callables
     ├── plaid.ts                    Plaid client + four secret declarations
@@ -78,6 +79,14 @@ http://localhost:5001/<projectId>/us-central1/<callableName>
 ```
 
 The body must be wrapped in `{ "data": ... }`. Auth-required callables also need a `Bearer` token from the Auth emulator. To exercise without Auth, use the Emulator UI's Functions tab — it mints a synthetic auth context for you.
+
+## Tests
+
+```sh
+npm test
+```
+
+Runs each callable with Plaid and Firestore faked and checks that its response has exactly the keys of its fixture in [`contracts/`](../contracts). Change a callable's response and its fixture together. No emulator or secrets needed.
 
 ## Deploying
 
@@ -220,7 +229,7 @@ The returned `public_token` is shape-identical to one Plaid Link would produce.
 
 - **Webhooks** are out of scope for this phase. A `webhookHandler` Function that receives Plaid `TRANSACTIONS` webhooks and flags items for sync is a planned follow-up.
 - **Production deploy automation** (CI/CD) is out of scope. Manual `npm run deploy` is the workflow.
-- **Automated test harness** (`npm test` against the emulator) is not included. The Manual Verification section of the phase plan is the substitute until added.
+- **Behavior tests.** `npm test` pins response shapes only; handler behavior (validation, Plaid error mapping, Firestore writes) is still verified manually against the emulator.
 
 ## Architecture decisions
 

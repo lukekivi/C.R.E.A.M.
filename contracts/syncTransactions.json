@@ -1,0 +1,34 @@
+{
+  "added": [
+    {
+      "transactionId": "tx-added",
+      "accountId": "acc-1",
+      "amount": 12.5,
+      "isoCurrencyCode": "USD",
+      "date": "2024-03-15",
+      "name": "Blue Bottle Coffee",
+      "merchantName": "Blue Bottle",
+      "pending": false,
+      "category": "Food and Drink"
+    }
+  ],
+  "modified": [
+    {
+      "transactionId": "tx-modified",
+      "accountId": "acc-1",
+      "amount": 89.4,
+      "isoCurrencyCode": "USD",
+      "date": "2024-03-14",
+      "name": "SparkFun Electronics",
+      "merchantName": "SparkFun",
+      "pending": true,
+      "category": "Shops"
+    }
+  ],
+  "removed": [
+    {
+      "transactionId": "tx-removed"
+    }
+  ],
+  "cursor": "cursor-1"
+}

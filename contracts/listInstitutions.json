@@ -1,0 +1,23 @@
+{
+  "institutions": [
+    {
+      "itemId": "item-1",
+      "institutionId": "ins_109508",
+      "institutionName": "First Platypus Bank",
+      "accounts": [
+        {
+          "accountId": "acc-1",
+          "name": "Plaid Checking",
+          "mask": "0000",
+          "type": "depository",
+          "subtype": "checking",
+          "balance": {
+            "available": 100.5,
+            "current": 110.25,
+            "isoCurrencyCode": "USD"
+          }
+        }
+      ]
+    }
+  ]
+}
