@@ -8,6 +8,10 @@ Three layers with manual dependency injection (no Hilt/Koin): UI (`:app`) → Da
 
 Read [docs/architecture.md](docs/architecture.md) before adding a module, repository, datasource, or ViewModel. The `cream-viewmodel` skill has the ViewModel factory template.
 
+## Workflows
+
+[docs/workflows/](docs/workflows/README.md) describes how the app's main jobs run end to end: authentication, institution linking, institution refresh, and running against the local emulators. Read the relevant one before changing a flow. A change that alters which services talk to each other, the order of steps, or what is stored where updates the doc and its diagram in the same PR; see [ADR 0005](docs/decisions/0005-workflow-docs-kept-current-by-convention.md).
+
 ## Code style
 
 See [STYLE.md](STYLE.md) for code conventions (documentation, formatting, module boundaries). Follow it for every change. Every PR is checked against it by an automated style reviewer; see [docs/style-review.md](docs/style-review.md).

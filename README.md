@@ -12,3 +12,5 @@ Commit messages are a subject line plus a 3-line haiku body. Enable the hook tha
 Three layers — UI (`:app`), Data (`:data`), and Datasource (`:remote-datasource`, `:local-datasource`) — with manual dependency injection: no Hilt or Koin. `DataContainer` builds the repositories, and each ViewModel's companion factory pulls what it needs from it.
 
 See [docs/architecture.md](docs/architecture.md) for modules, the dependency graph, and how dependencies are wired.
+
+See [docs/workflows/](docs/workflows/README.md) for how the main jobs run end to end: authentication, institution linking, institution refresh, and running against the local emulators.
