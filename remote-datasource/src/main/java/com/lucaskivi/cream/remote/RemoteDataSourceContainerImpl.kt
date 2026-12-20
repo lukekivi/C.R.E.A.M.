@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.functions.FirebaseFunctions
 import com.lucaskivi.cream.auth.AuthDataSource
 import com.lucaskivi.cream.auth.AuthDataSourceImpl
+import com.lucaskivi.cream.auth.AuthTransformer
 import com.lucaskivi.cream.institution.InstitutionRemoteDataSource
 import com.lucaskivi.cream.institution.InstitutionRemoteDataSourceImpl
 import com.lucaskivi.cream.institution.InstitutionTransformer
@@ -16,6 +17,7 @@ internal class RemoteDataSourceContainerImpl : RemoteDataSourceContainer {
     override val auth: AuthDataSource =
         AuthDataSourceImpl(
             firebaseAuth = FirebaseAuth.getInstance(),
+            transformer = AuthTransformer(),
         )
 
     override val institution: InstitutionRemoteDataSource =
