@@ -1,7 +1,7 @@
 ---
 id: CREAM-019
 title: Move the auth datasource conversion into a transformer
-status: todo
+status: done
 created: 2026-12-20
 depends-on: [CREAM-018]
 ---
