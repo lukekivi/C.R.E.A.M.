@@ -86,7 +86,7 @@ The body must be wrapped in `{ "data": ... }`. Auth-required callables also need
 npm test
 ```
 
-Runs each callable with Plaid and Firestore faked and checks that its response has exactly the keys of its fixture in [`contracts/`](../contracts). Change a callable's response and its fixture together. No emulator or secrets needed.
+Runs each callable with Plaid and Firestore faked and checks that its response has exactly the keys of its fixture in [`contracts/`](../contracts), which the Android client's tests also parse. Change a callable's response and its fixture together. No emulator or secrets needed.
 
 ## Deploying
 

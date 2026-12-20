@@ -2,11 +2,12 @@
 
 One JSON fixture per Cloud Functions callable in [`functions/`](../functions), named after the callable. Each describes that callable's response as the server returns it, not as any one client reads it.
 
-Tests read these files:
+Both sides test against these files:
 
 - `functions/test/contracts.test.ts` (`cd functions && npm test`) runs each real callable and fails unless its response has exactly the fixture's keys. It also fails if a callable exported from `functions/src/index.ts` has no fixture here, or a fixture has no callable.
+- `:remote-datasource` unit tests load them from the test classpath and parse them with `InstitutionTransformer`. The client ignores `disconnectInstitution`'s response, so only the server side reads that fixture.
 
-So a callable's key renamed without its fixture fails a test.
+So a key renamed on one side and not the other fails a test.
 
 ## Rules
 

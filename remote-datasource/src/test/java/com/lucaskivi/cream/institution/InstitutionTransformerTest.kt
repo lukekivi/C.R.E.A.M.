@@ -1,6 +1,18 @@
 package com.lucaskivi.cream.institution
 
+import com.lucaskivi.cream.core.institution.model.FinancialAccount
 import com.lucaskivi.cream.core.institution.model.FinancialAccountType
+import com.lucaskivi.cream.core.institution.model.LinkedInstitution
+import com.lucaskivi.cream.core.institution.model.LinkedInstitutionWithAccounts
+import com.lucaskivi.cream.core.institution.model.Transaction
+import com.lucaskivi.cream.institution.InstitutionRemoteDataSourceImpl.Companion.CREATE_LINK_TOKEN
+import com.lucaskivi.cream.institution.InstitutionRemoteDataSourceImpl.Companion.EXCHANGE_PUBLIC_TOKEN
+import com.lucaskivi.cream.institution.InstitutionRemoteDataSourceImpl.Companion.LIST_INSTITUTIONS
+import com.lucaskivi.cream.institution.InstitutionRemoteDataSourceImpl.Companion.SYNC_TRANSACTIONS
+import com.lucaskivi.cream.institution.model.TransactionDelta
+import com.lucaskivi.cream.remote.asMap
+import com.lucaskivi.cream.remote.asMapList
+import com.lucaskivi.cream.remote.contractFixture
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Nested
@@ -10,6 +22,11 @@ import java.time.LocalDate
 
 class InstitutionTransformerTest {
 
+    private val listInstitutions = contractFixture(LIST_INSTITUTIONS)
+    private val institution = listInstitutions["institutions"].asMapList()[0]
+    private val account = institution["accounts"].asMapList()[0]
+    private val syncTransactions = contractFixture(SYNC_TRANSACTIONS)
+    private val transaction = syncTransactions["added"].asMapList()[0]
     private val transformer = InstitutionTransformer()
 
     @Nested
@@ -17,16 +34,22 @@ class InstitutionTransformerTest {
 
         @Test
         fun `combines response fields with the selected institution id`() {
+            // Setup
+            val response = contractFixture(EXCHANGE_PUBLIC_TOKEN)
+            val expected = LinkedInstitution(
+                institutionId = "ins_3",
+                institutionName = "First Platypus Bank",
+                itemId = "item-1",
+            )
+
             // Test
             val institution = transformer.toLinkedInstitution(
-                response = mapOf("itemId" to "item-1", "institutionName" to "Chase"),
+                response = response,
                 institutionId = "ins_3",
             )
 
             // Verify
-            assertEquals("item-1", institution.itemId)
-            assertEquals("ins_3", institution.institutionId)
-            assertEquals("Chase", institution.institutionName)
+            assertEquals(expected, institution)
         }
     }
 
@@ -36,28 +59,44 @@ class InstitutionTransformerTest {
         @Test
         fun `handles null optional account fields`() {
             // Setup
-            val response = institutionsResponse(account(type = null))
+            val balance = account["balance"]
+                .asMap()
+                .with(key = "available", value = null)
+                .with(key = "current", value = null)
+                .with(key = "isoCurrencyCode", value = null)
+            val nullAccount = account
+                .with(key = "balance", value = balance)
+                .with(key = "mask", value = null)
+                .with(key = "subtype", value = null)
+                .with(key = "type", value = null)
+            val response = institutionsResponse(nullAccount)
+            val expected = FinancialAccount(
+                accountId = "acc-1",
+                balanceAvailable = null,
+                balanceCurrent = null,
+                displayName = "Plaid Checking",
+                isoCurrencyCode = null,
+                itemId = "item-1",
+                mask = null,
+                subtype = null,
+                type = FinancialAccountType.OTHER,
+            )
 
             // Test
-            val account = transformer.toLinkedInstitutionsWithAccounts(response)[0].accounts[0]
+            val result = transformer.toLinkedInstitutionsWithAccounts(response)[0].accounts[0]
 
             // Verify
-            assertNull(account.mask)
-            assertEquals(FinancialAccountType.OTHER, account.type)
-            assertNull(account.subtype)
-            assertNull(account.balanceCurrent)
-            assertNull(account.balanceAvailable)
-            assertNull(account.isoCurrencyCode)
+            assertEquals(expected, result)
         }
 
         @Test
         fun `maps account types case-insensitively`() {
             // Setup
             val response = institutionsResponse(
-                account(type = "depository"),
-                account(type = "Credit"),
-                account(type = "LOAN"),
-                account(type = "investment"),
+                account.with(key = "type", value = "depository"),
+                account.with(key = "type", value = "Credit"),
+                account.with(key = "type", value = "LOAN"),
+                account.with(key = "type", value = "investment"),
             )
             val expected = listOf(
                 FinancialAccountType.DEPOSITORY,
@@ -76,7 +115,7 @@ class InstitutionTransformerTest {
         @Test
         fun `maps an unknown account type to OTHER`() {
             // Setup
-            val response = institutionsResponse(account(type = "brokerage"))
+            val response = institutionsResponse(account.with(key = "type", value = "brokerage"))
 
             // Test
             val result = transformer.toLinkedInstitutionsWithAccounts(response)
@@ -88,53 +127,43 @@ class InstitutionTransformerTest {
         @Test
         fun `maps each institution and every account field`() {
             // Setup
-            val balance = mapOf(
-                "current" to 1000.0,
-                "available" to 950.0,
-                "isoCurrencyCode" to "USD",
+            val expectedAccount = FinancialAccount(
+                accountId = "acc-1",
+                balanceAvailable = 100.5,
+                balanceCurrent = 110.25,
+                displayName = "Plaid Checking",
+                isoCurrencyCode = "USD",
+                itemId = "item-1",
+                mask = "0000",
+                subtype = "checking",
+                type = FinancialAccountType.DEPOSITORY,
             )
-            val account = mapOf(
-                "accountId" to "acc1",
-                "name" to "Total Checking",
-                "mask" to "1234",
-                "type" to "depository",
-                "subtype" to "checking",
-                "balance" to balance,
+            val expectedInstitution = LinkedInstitution(
+                institutionId = "ins_109508",
+                institutionName = "First Platypus Bank",
+                itemId = "item-1",
             )
-            val response = institutionsResponse(account)
+            val expectedGroup = LinkedInstitutionWithAccounts(
+                accounts = listOf(expectedAccount),
+                institution = expectedInstitution,
+            )
+            val expected = listOf(expectedGroup)
 
             // Test
-            val result = transformer.toLinkedInstitutionsWithAccounts(response)[0]
+            val result = transformer.toLinkedInstitutionsWithAccounts(listInstitutions)
 
             // Verify
-            assertEquals("item1", result.institution.itemId)
-            assertEquals("ins_3", result.institution.institutionId)
-            assertEquals("Chase", result.institution.institutionName)
-            assertEquals(1, result.accounts.size)
-            val mapped = result.accounts[0]
-            assertEquals("acc1", mapped.accountId)
-            assertEquals("item1", mapped.itemId)
-            assertEquals("Total Checking", mapped.displayName)
-            assertEquals("1234", mapped.mask)
-            assertEquals(FinancialAccountType.DEPOSITORY, mapped.type)
-            assertEquals("checking", mapped.subtype)
-            assertEquals(1000.0, mapped.balanceCurrent!!, 0.0)
-            assertEquals(950.0, mapped.balanceAvailable!!, 0.0)
-            assertEquals("USD", mapped.isoCurrencyCode)
+            assertEquals(expected, result)
         }
 
         @Test
         fun `maps every institution in the response`() {
             // Setup
-            fun institution(
-                itemId: String,
-            ) = mapOf(
-                "itemId" to itemId,
-                "institutionId" to "ins_3",
-                "institutionName" to "Chase",
-                "accounts" to emptyList<Map<String, Any?>>(),
+            val institutions = listOf(
+                institution.with(key = "itemId", value = "item1"),
+                institution.with(key = "itemId", value = "item2"),
             )
-            val response = mapOf("institutions" to listOf(institution("item1"), institution("item2")))
+            val response = listInstitutions.with(key = "institutions", value = institutions)
             val expected = listOf("item1", "item2")
 
             // Test
@@ -147,7 +176,10 @@ class InstitutionTransformerTest {
         @Test
         fun `returns empty list when nothing is linked`() {
             // Setup
-            val response = mapOf("institutions" to emptyList<Map<String, Any?>>())
+            val response = listInstitutions.with(
+                key = "institutions",
+                value = emptyList<Map<String, Any?>>(),
+            )
             val expected = emptyList<Any>()
 
             // Test
@@ -163,11 +195,14 @@ class InstitutionTransformerTest {
 
         @Test
         fun `returns the link token`() {
+            // Setup
+            val response = contractFixture(CREATE_LINK_TOKEN)
+
             // Test
-            val linkToken = transformer.toLinkToken(mapOf("linkToken" to "lt-abc"))
+            val linkToken = transformer.toLinkToken(response)
 
             // Verify
-            assertEquals("lt-abc", linkToken)
+            assertEquals("link-sandbox-1", linkToken)
         }
     }
 
@@ -177,20 +212,15 @@ class InstitutionTransformerTest {
         @Test
         fun `handles absent nullable transaction fields`() {
             // Setup
-            val transaction = mapOf(
-                "transactionId" to "tx2",
-                "accountId" to "acc2",
-                "amount" to 5L,
-                "isoCurrencyCode" to null,
-                "date" to "2024-01-01",
-                "name" to "Unknown",
-                "merchantName" to null,
-                "pending" to true,
-                "category" to null,
-            )
+            val nullTransaction = transaction
+                .with(key = "amount", value = 5L)
+                .with(key = "category", value = null)
+                .with(key = "isoCurrencyCode", value = null)
+                .with(key = "merchantName", value = null)
+            val response = syncTransactions.with(key = "added", value = listOf(nullTransaction))
 
             // Test
-            val tx = transformer.toTransactionDelta(deltaResponse(transaction)).added[0]
+            val tx = transformer.toTransactionDelta(response).added[0]
 
             // Verify
             assertNull(tx.isoCurrencyCode)
@@ -202,88 +232,61 @@ class InstitutionTransformerTest {
         @Test
         fun `handles empty buckets`() {
             // Setup
-            val map = mapOf(
-                "added" to emptyList<Map<String, Any?>>(),
-                "modified" to emptyList<Map<String, Any?>>(),
-                "removed" to emptyList<Map<String, Any?>>(),
-                "cursor" to "cursor-abc",
+            val response = syncTransactions
+                .with(key = "added", value = emptyList<Map<String, Any?>>())
+                .with(key = "modified", value = emptyList<Map<String, Any?>>())
+                .with(key = "removed", value = emptyList<Map<String, Any?>>())
+            val expected = TransactionDelta(
+                added = emptyList(),
+                modified = emptyList(),
+                nextCursor = "cursor-1",
+                removedIds = emptyList(),
             )
 
             // Test
-            val delta = transformer.toTransactionDelta(map)
+            val delta = transformer.toTransactionDelta(response)
 
             // Verify
-            assertEquals(0, delta.added.size)
-            assertEquals(0, delta.modified.size)
-            assertEquals(0, delta.removedIds.size)
-            assertEquals("cursor-abc", delta.nextCursor)
+            assertEquals(expected, delta)
         }
 
         @Test
         fun `maps added, modified, removed, and cursor`() {
             // Setup
-            fun txMap(
-                id: String,
-            ) = mapOf(
-                "transactionId" to id,
-                "accountId" to "acc1",
-                "amount" to 1.0,
-                "isoCurrencyCode" to null,
-                "date" to "2024-06-01",
-                "name" to "Store",
-                "merchantName" to null,
-                "pending" to false,
-                "category" to null,
-            )
-            val map = mapOf(
-                "added" to listOf(txMap("a1")),
-                "modified" to listOf(txMap("m1")),
-                "removed" to listOf(mapOf("transactionId" to "r1")),
-                "cursor" to "cursor-xyz",
-            )
-            val expectedRemovedIds = listOf("r1")
+            val expectedRemovedIds = listOf("tx-removed")
 
             // Test
-            val delta = transformer.toTransactionDelta(map)
+            val delta = transformer.toTransactionDelta(syncTransactions)
 
             // Verify
             assertEquals(1, delta.added.size)
-            assertEquals("a1", delta.added[0].transactionId)
+            assertEquals("tx-added", delta.added[0].transactionId)
             assertEquals(1, delta.modified.size)
-            assertEquals("m1", delta.modified[0].transactionId)
+            assertEquals("tx-modified", delta.modified[0].transactionId)
             assertEquals(expectedRemovedIds, delta.removedIds)
-            assertEquals("cursor-xyz", delta.nextCursor)
+            assertEquals("cursor-1", delta.nextCursor)
         }
 
         @Test
         fun `maps every transaction field`() {
             // Setup
-            val transaction = mapOf(
-                "transactionId" to "tx1",
-                "accountId" to "acc1",
-                "amount" to 12.50,
-                "isoCurrencyCode" to "USD",
-                "date" to "2024-03-15",
-                "name" to "Coffee Shop",
-                "merchantName" to "Blue Bottle",
-                "pending" to false,
-                "category" to "Food and Drink",
+            val expected = Transaction(
+                accountId = "acc-1",
+                amount = 12.5,
+                category = "Food and Drink",
+                date = LocalDate.of(2024, 3, 15),
+                isoCurrencyCode = "USD",
+                merchantName = "Blue Bottle",
+                name = "Blue Bottle Coffee",
+                pending = false,
+                transactionId = "tx-added",
             )
-            val expectedDate = LocalDate.of(2024, 3, 15)
 
             // Test
-            val tx = transformer.toTransactionDelta(deltaResponse(transaction)).added[0]
+            val tx = transformer.toTransactionDelta(syncTransactions).added[0]
 
             // Verify
-            assertEquals("tx1", tx.transactionId)
-            assertEquals("acc1", tx.accountId)
-            assertEquals(12.50, tx.amount, 0.0)
-            assertEquals("USD", tx.isoCurrencyCode)
-            assertEquals(expectedDate, tx.date)
-            assertEquals("Coffee Shop", tx.name)
-            assertEquals("Blue Bottle", tx.merchantName)
-            assertEquals(false, tx.pending)
-            assertEquals("Food and Drink", tx.category)
+            assertEquals(expected, tx)
         }
 
         @Test
@@ -301,43 +304,26 @@ class InstitutionTransformerTest {
         }
     }
 
-    private fun account(
-        type: String?,
-    ): Map<String, Any?> {
-        val balance = mapOf<String, Any?>(
-            "current" to null,
-            "available" to null,
-            "isoCurrencyCode" to null,
-        )
-        return mapOf(
-            "accountId" to "acc1",
-            "name" to "Checking",
-            "mask" to null,
-            "type" to type,
-            "subtype" to null,
-            "balance" to balance,
-        )
-    }
-
-    private fun deltaResponse(
-        added: Map<String, Any?>,
-    ): Map<String, Any?> =
-        mapOf(
-            "added" to listOf(added),
-            "modified" to emptyList<Map<String, Any?>>(),
-            "removed" to emptyList<Map<String, Any?>>(),
-            "cursor" to "cursor-abc",
-        )
-
     private fun institutionsResponse(
         vararg accounts: Map<String, Any?>,
     ): Map<String, Any?> {
-        val institution = mapOf(
-            "itemId" to "item1",
-            "institutionId" to "ins_3",
-            "institutionName" to "Chase",
-            "accounts" to accounts.toList(),
-        )
-        return mapOf("institutions" to listOf(institution))
+        val institutions = listOf(institution.with(key = "accounts", value = accounts.toList()))
+        return listInstitutions.with(key = "institutions", value = institutions)
+    }
+
+    /**
+     * Returns a copy of this fixture map with [key]'s value replaced. Fails if the fixture has no
+     * such key: variants change values and list contents, never keys, so the `contracts/` fixture
+     * stays the only source of the response shape.
+     *
+     * @param key Fixture key whose value to replace.
+     * @param value Replacement value.
+     */
+    private fun Map<String, Any?>.with(
+        key: String,
+        value: Any?,
+    ): Map<String, Any?> {
+        require(key in this) { "Fixture has no \"$key\" key; variants may change values only" }
+        return this + (key to value)
     }
 }
