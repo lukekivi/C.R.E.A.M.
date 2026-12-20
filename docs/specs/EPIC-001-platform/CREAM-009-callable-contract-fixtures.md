@@ -1,7 +1,7 @@
 ---
 id: CREAM-009
 title: Pin the callable response contract on both sides
-status: todo
+status: done
 created: 2026-10-20
 ---
 
