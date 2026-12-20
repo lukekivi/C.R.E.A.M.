@@ -1,7 +1,7 @@
 ---
 id: CREAM-008
 title: Configure Room schema export
-status: todo
+status: done
 created: 2026-10-20
 ---
 
