@@ -64,11 +64,17 @@ val items: StateFlow<List<Item>> = mutableItems.asStateFlow()
 
 ViewModels inherit their UI state and events backing properties from `BaseViewModel` and don't declare their own.
 
-### Public vs. internal docs
+### Contract, not implementation
 
-KDoc describes the **contract** — what a caller can rely on — not the implementation. Strongly avoid leaking implementation details into KDoc on public-facing declarations (anything visible outside its declaring file: `public`, `internal`, `protected`, and `private` declarations exposed via inline functions).
+KDoc describes the **contract**, meaning what a caller can rely on. It does not describe the implementation. Run each KDoc sentence through these tests as you write it. If a sentence fails one, delete or rewrite it:
 
-Bad — leaks the backing tech, which can change without breaking the contract:
+1. **Rewrite test.** Suppose the body were rewritten with the same behavior. If the sentence would have to change, it describes the implementation.
+2. **Caller test.** A caller sees the signature and nothing else. Mention only what a caller can observe or must know: inputs, the result, side effects, failures, threading.
+3. **No narration.** Don't walk through the body step by step. Watch for "first", "then", "for each", "followed by", "calls", "until it ends". Name what comes out, not how it is built.
+4. **No outsiders.** Don't name collaborators, private members, or other types' state that aren't in the signature. If the reader needs them, link the type with `[Type]` and let its own KDoc explain.
+5. **One job.** Describe what this declaration does. Don't describe what happens elsewhere because of it.
+
+Bad: leaks the backing tech, which can change without breaking the contract:
 ```kotlin
 /**
  * Signs in by calling FirebaseAuth.signInWithEmailAndPassword and awaiting the Task.
@@ -76,7 +82,7 @@ Bad — leaks the backing tech, which can change without breaking the contract:
 suspend fun signInWithEmail(...)
 ```
 
-Good — describes behavior the caller cares about:
+Good: describes behavior the caller cares about:
 ```kotlin
 /**
  * Signs in with [email] and [password]. Returns a failure if the credentials are rejected
