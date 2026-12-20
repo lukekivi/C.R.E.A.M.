@@ -40,11 +40,14 @@ import kotlinx.coroutines.job
  * @param dispatchers Dispatchers to run transaction syncs on.
  * @param localDataSource Source for on-device cached institution data.
  * @param remoteDataSource Source for network-fetched institution data.
+ * @param transformer Combines cached institution data with sync state into the models this
+ *   repository exposes.
  */
-class InstitutionRepositoryImpl(
+class InstitutionRepositoryImpl internal constructor(
     dispatchers: CreamDispatchers,
     private val localDataSource: InstitutionLocalDataSource,
     private val remoteDataSource: InstitutionRemoteDataSource,
+    private val transformer: InstitutionRepositoryTransformer,
 ) : InstitutionRepository {
 
     /**
@@ -243,9 +246,8 @@ class InstitutionRepositoryImpl(
             flow3 = refreshStatus,
         ) { institutions, states, status ->
             val withSyncStates = institutions.map { linked ->
-                InstitutionWithSyncState(
-                    accounts = linked.accounts,
-                    institution = linked.institution,
+                transformer.toInstitutionWithSyncState(
+                    linked = linked,
                     syncState = states.syncStateOf(linked.institution.itemId),
                 )
             }
@@ -270,9 +272,9 @@ class InstitutionRepositoryImpl(
                 flow = localDataSource.observeTransactions(accountId),
                 flow2 = syncState,
             ) { transactions, state ->
-                TransactionsWithSyncState(
-                    syncState = state,
+                transformer.toTransactionsWithSyncState(
                     transactions = transactions,
+                    syncState = state,
                 )
             }
             emitAll(updates)

@@ -43,6 +43,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -51,26 +52,40 @@ import java.time.LocalDate
 class InstitutionRepositoryImplTest {
 
     private val chase = LinkedInstitution(institutionId = "ins_3", institutionName = "Chase", itemId = "item1")
-    private val cachedChase = listOf(LinkedInstitutionWithAccounts(accounts = emptyList(), institution = chase))
+    private val chaseWithAccounts = LinkedInstitutionWithAccounts(accounts = emptyList(), institution = chase)
+    private val cachedChase = listOf(chaseWithAccounts)
     private val idleChase = listOf(
-        InstitutionWithSyncState(accounts = emptyList(), institution = chase, syncState = TransactionSyncState.Idle),
+        transformedInstitution(linked = chaseWithAccounts, syncState = TransactionSyncState.Idle),
     )
     private val local: InstitutionLocalDataSource = mockk(relaxed = true)
     private val remote: InstitutionRemoteDataSource = mockk()
     private val testScope = TestScope()
+    private val transformer: InstitutionRepositoryTransformer = mockk()
     private val repo = InstitutionRepositoryImpl(
         dispatchers = CreamDispatchers(
             default = StandardTestDispatcher(testScope.testScheduler),
         ),
         localDataSource = local,
         remoteDataSource = remote,
+        transformer = transformer,
     )
+
+    @BeforeEach
+    fun setUp() {
+        every {
+            transformer.toInstitutionWithSyncState(linked = any(), syncState = any())
+        } answers { transformedInstitution(linked = firstArg(), syncState = secondArg()) }
+        every {
+            transformer.toTransactionsWithSyncState(transactions = any(), syncState = any())
+        } answers { transformedTransactions(transactions = firstArg(), syncState = secondArg()) }
+    }
 
     @AfterEach
     fun tearDown() {
         confirmVerified(
             remote,
             local,
+            transformer,
         )
     }
 
@@ -219,7 +234,13 @@ class InstitutionRepositoryImplTest {
 
             // Verify
             assertEquals(expected, states)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(
+                    linked = chaseWithAccounts,
+                    syncState = TransactionSyncState.Idle,
+                )
+            }
             coVerify {
                 remote.listInstitutions()
                 local.deleteAllInstitutions()
@@ -415,7 +436,13 @@ class InstitutionRepositoryImplTest {
 
             // Verify
             assertEquals(expected, states)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(
+                    linked = chaseWithAccounts,
+                    syncState = TransactionSyncState.Idle,
+                )
+            }
             coVerify { remote.listInstitutions() }
         }
 
@@ -429,7 +456,13 @@ class InstitutionRepositoryImplTest {
 
             // Verify
             assertEquals(expected, states)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(
+                    linked = chaseWithAccounts,
+                    syncState = TransactionSyncState.Idle,
+                )
+            }
         }
 
         @Test
@@ -454,7 +487,13 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(expectedWhileRefreshing, statesWhileRefreshing)
             assertEquals(expected, states)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(
+                    linked = chaseWithAccounts,
+                    syncState = TransactionSyncState.Idle,
+                )
+            }
             verifyRefreshed(emptyList())
         }
 
@@ -462,13 +501,9 @@ class InstitutionRepositoryImplTest {
         fun `pairs each institution with its live sync state`() = testScope.runTest {
             // Setup
             val amex = LinkedInstitution(institutionId = "ins_10", institutionName = "Amex", itemId = "item2")
-            val accounts = listOf(financialAccount())
-            every { local.observeInstitutionsWithAccounts() } returns flowOf(
-                listOf(
-                    LinkedInstitutionWithAccounts(accounts = accounts, institution = chase),
-                    LinkedInstitutionWithAccounts(accounts = emptyList(), institution = amex),
-                ),
-            )
+            val linkedChase = LinkedInstitutionWithAccounts(accounts = listOf(financialAccount()), institution = chase)
+            val linkedAmex = LinkedInstitutionWithAccounts(accounts = emptyList(), institution = amex)
+            every { local.observeInstitutionsWithAccounts() } returns flowOf(listOf(linkedChase, linkedAmex))
             val emissions = mutableListOf<List<InstitutionWithSyncState>>()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
                 repo
@@ -487,12 +522,8 @@ class InstitutionRepositoryImplTest {
                 TransactionSyncState.Idle,
             ).map { chaseState ->
                 listOf(
-                    InstitutionWithSyncState(accounts = accounts, institution = chase, syncState = chaseState),
-                    InstitutionWithSyncState(
-                        accounts = emptyList(),
-                        institution = amex,
-                        syncState = TransactionSyncState.Idle,
-                    ),
+                    transformedInstitution(linked = linkedChase, syncState = chaseState),
+                    transformedInstitution(linked = linkedAmex, syncState = TransactionSyncState.Idle),
                 )
             }
 
@@ -503,7 +534,15 @@ class InstitutionRepositoryImplTest {
 
             // Verify
             assertEquals(expected, emissions)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(linked = linkedChase, syncState = TransactionSyncState.Idle)
+                transformer.toInstitutionWithSyncState(linked = linkedAmex, syncState = TransactionSyncState.Idle)
+                transformer.toInstitutionWithSyncState(
+                    linked = linkedChase,
+                    syncState = TransactionSyncState.Syncing,
+                )
+            }
             verifyRefreshed(institutions)
             coVerify {
                 local.getTransactionCursor("item1")
@@ -524,7 +563,7 @@ class InstitutionRepositoryImplTest {
             val transactions = listOf(transaction())
             every { local.observeAccount("acc1") } returns flowOf(null)
             every { local.observeTransactions("acc1") } returns flowOf(transactions)
-            val expected = TransactionsWithSyncState(syncState = TransactionSyncState.Idle, transactions = transactions)
+            val expected = transformedTransactions(transactions = transactions, syncState = TransactionSyncState.Idle)
 
             // Test
             val observed = repo
@@ -536,6 +575,10 @@ class InstitutionRepositoryImplTest {
             verify {
                 local.observeAccount("acc1")
                 local.observeTransactions("acc1")
+                transformer.toTransactionsWithSyncState(
+                    transactions = transactions,
+                    syncState = TransactionSyncState.Idle,
+                )
             }
         }
 
@@ -558,7 +601,7 @@ class InstitutionRepositoryImplTest {
                 TransactionSyncState.Idle,
                 TransactionSyncState.Syncing,
                 TransactionSyncState.Failed(error),
-            ).map { syncState -> TransactionsWithSyncState(syncState = syncState, transactions = transactions) }
+            ).map { syncState -> transformedTransactions(transactions = transactions, syncState = syncState) }
 
             // Test
             refreshAndSync()
@@ -568,6 +611,18 @@ class InstitutionRepositoryImplTest {
             verify {
                 local.observeAccount("acc1")
                 local.observeTransactions("acc1")
+                transformer.toTransactionsWithSyncState(
+                    transactions = transactions,
+                    syncState = TransactionSyncState.Idle,
+                )
+                transformer.toTransactionsWithSyncState(
+                    transactions = transactions,
+                    syncState = TransactionSyncState.Syncing,
+                )
+                transformer.toTransactionsWithSyncState(
+                    transactions = transactions,
+                    syncState = TransactionSyncState.Failed(error),
+                )
             }
             verifyRefreshed(institutions)
             coVerify {
@@ -1013,7 +1068,13 @@ class InstitutionRepositoryImplTest {
             // Verify
             assertEquals(expectedWhileRefreshing, statesWhileRefreshing)
             assertEquals(expected, states)
-            verify { local.observeInstitutionsWithAccounts() }
+            verify {
+                local.observeInstitutionsWithAccounts()
+                transformer.toInstitutionWithSyncState(
+                    linked = chaseWithAccounts,
+                    syncState = TransactionSyncState.Idle,
+                )
+            }
             verifyRefreshed(emptyList())
         }
 
@@ -1216,8 +1277,8 @@ class InstitutionRepositoryImplTest {
 
     /**
      * Returns the sync state of [itemId] as [InstitutionRepositoryImpl.observeTransactions] emits
-     * it for an account of that institution. The local reads this stubs are left out of
-     * verification.
+     * it for an account of that institution. The local reads this stubs, and the transformer calls
+     * they cause, are left out of verification.
      */
     private fun observeSyncState(
         itemId: String,
@@ -1231,6 +1292,7 @@ class InstitutionRepositoryImplTest {
         excludeRecords {
             local.observeAccount(any())
             local.observeTransactions(any())
+            transformer.toTransactionsWithSyncState(transactions = any(), syncState = any())
         }
         return repo
             .observeTransactions(account.accountId)
@@ -1298,6 +1360,38 @@ class InstitutionRepositoryImplTest {
             nextCursor = "cursor-new",
             removedIds = listOf("tx3"),
         )
+
+    /**
+     * Stands in for [InstitutionRepositoryTransformer.toInstitutionWithSyncState]. Tags the
+     * institution's name, so a result only matches if it came from the transformer.
+     */
+    private fun transformedInstitution(
+        linked: LinkedInstitutionWithAccounts,
+        syncState: TransactionSyncState,
+    ): InstitutionWithSyncState {
+        val institutionName = "transformed ${linked.institution.institutionName}"
+        val tagged = linked.institution.copy(
+            institutionName = institutionName,
+        )
+        return InstitutionWithSyncState(accounts = linked.accounts, institution = tagged, syncState = syncState)
+    }
+
+    /**
+     * Stands in for [InstitutionRepositoryTransformer.toTransactionsWithSyncState]. Tags each
+     * transaction's name, so a result only matches if it came from the transformer.
+     */
+    private fun transformedTransactions(
+        transactions: List<Transaction>,
+        syncState: TransactionSyncState,
+    ): TransactionsWithSyncState {
+        val tagged = transactions.map { transaction ->
+            val name = "transformed ${transaction.name}"
+            transaction.copy(
+                name = name,
+            )
+        }
+        return TransactionsWithSyncState(syncState = syncState, transactions = tagged)
+    }
 
     /**
      * Verifies [institutions] were fetched and written [times] times.

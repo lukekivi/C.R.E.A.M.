@@ -9,6 +9,7 @@ import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepository
 import com.lucaskivi.cream.data.repository.coldstart.ColdStartRepositoryImpl
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepository
 import com.lucaskivi.cream.data.repository.institution.InstitutionRepositoryImpl
+import com.lucaskivi.cream.data.repository.institution.InstitutionRepositoryTransformer
 import com.lucaskivi.cream.local.LocalDataSourceContainer
 import com.lucaskivi.cream.local.localDataSourceContainer
 import com.lucaskivi.cream.remote.RemoteDataSourceContainer
@@ -50,6 +51,7 @@ class DataContainer(
             dispatchers = dispatchers,
             localDataSource = localDataSourceContainer.institution,
             remoteDataSource = remoteDataSourceContainer.institution,
+            transformer = InstitutionRepositoryTransformer(),
         )
 
     /**
