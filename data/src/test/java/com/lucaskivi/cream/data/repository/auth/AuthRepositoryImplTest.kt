@@ -14,9 +14,12 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -30,15 +33,18 @@ class AuthRepositoryImplTest {
     private val error = RuntimeException("network")
     private val institutionRepository: InstitutionRepository = mockk()
     private lateinit var repo: AuthRepositoryImpl
+    private val transformer: AuthRepositoryTransformer = mockk()
 
     @BeforeEach
     fun setUp() {
         every { authDataSource.authStateFlow } returns emptyFlow()
         excludeRecords { authDataSource.authStateFlow }
         every { institutionRepository.refreshInstitutionsAsync() } just runs
+        every { transformer.toUser(adaFromDataSource) } returns ada
         repo = AuthRepositoryImpl(
             authDataSource = authDataSource,
             institutionRepository = institutionRepository,
+            transformer = transformer,
         )
     }
 
@@ -47,7 +53,31 @@ class AuthRepositoryImplTest {
         confirmVerified(
             authDataSource,
             institutionRepository,
+            transformer,
         )
+    }
+
+    @Nested
+    inner class AuthStateFlow {
+
+        @Test
+        fun `emits the transformed user, then null once signed out`() = runTest {
+            // Setup
+            every { authDataSource.authStateFlow } returns flowOf(adaFromDataSource, null)
+            val expected = listOf(ada, null)
+
+            // Test
+            val observedRepo = AuthRepositoryImpl(
+                authDataSource = authDataSource,
+                institutionRepository = institutionRepository,
+                transformer = transformer,
+            )
+            val emitted = observedRepo.authStateFlow.toList()
+
+            // Verify
+            assertEquals(expected, emitted)
+            verify { transformer.toUser(adaFromDataSource) }
+        }
     }
 
     @Nested
@@ -67,7 +97,41 @@ class AuthRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { authDataSource.createUserWithEmail(email = "ada@example.com", password = "pw") }
+            verify { transformer.toUser(adaFromDataSource) }
             verify(exactly = 0) { institutionRepository.refreshInstitutionsAsync() }
+        }
+    }
+
+    @Nested
+    inner class CurrentUser {
+
+        @Test
+        fun `is null when no one is signed in`() {
+            // Setup
+            every { authDataSource.currentUser } returns null
+
+            // Test
+            val user = repo.currentUser
+
+            // Verify
+            assertNull(user)
+            verify { authDataSource.currentUser }
+        }
+
+        @Test
+        fun `is the transformed signed-in user`() {
+            // Setup
+            every { authDataSource.currentUser } returns adaFromDataSource
+
+            // Test
+            val user = repo.currentUser
+
+            // Verify
+            assertEquals(ada, user)
+            verify {
+                authDataSource.currentUser
+                transformer.toUser(adaFromDataSource)
+            }
         }
     }
 
@@ -105,7 +169,10 @@ class AuthRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { authDataSource.signInWithEmail(email = "ada@example.com", password = "pw") }
-            verify { institutionRepository.refreshInstitutionsAsync() }
+            verify {
+                transformer.toUser(adaFromDataSource)
+                institutionRepository.refreshInstitutionsAsync()
+            }
         }
     }
 
@@ -139,7 +206,10 @@ class AuthRepositoryImplTest {
             // Verify
             assertEquals(expected, result)
             coVerify { authDataSource.signInWithGoogle("id-token") }
-            verify { institutionRepository.refreshInstitutionsAsync() }
+            verify {
+                transformer.toUser(adaFromDataSource)
+                institutionRepository.refreshInstitutionsAsync()
+            }
         }
     }
 }
