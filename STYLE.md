@@ -8,7 +8,7 @@ Every Kotlin declaration gets a KDoc comment — class, interface, object, funct
 
 Exceptions:
 - Local declarations inside a function body.
-- Test sources. Test classes, tests, and test helpers don't get KDoc.
+- Test sources. Test classes and tests don't get KDoc. Test helpers may have KDoc when it explains what the helper stands in for or verifies; they don't need it.
 - Companion objects. Their members are documented instead.
 - `override` members — they inherit KDoc from the supertype declaration. Only add KDoc on an override if its behavior diverges from the parent contract in a way the caller needs to know.
 
