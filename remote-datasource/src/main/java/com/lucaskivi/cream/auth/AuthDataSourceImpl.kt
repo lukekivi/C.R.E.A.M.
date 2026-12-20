@@ -1,7 +1,6 @@
 package com.lucaskivi.cream.auth
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.lucaskivi.cream.core.NetworkResult
 import com.lucaskivi.cream.core.catching
@@ -14,39 +13,38 @@ import kotlinx.coroutines.tasks.await
 /**
  * Firebase Auth implementation of [AuthDataSource].
  *
- * Instantiate via [authDataSource]; the constructor is internal to prevent use outside
- * this module.
- *
  * @param firebaseAuth Underlying Firebase Auth instance.
+ * @param transformer Converts Firebase Auth users into domain models.
  */
 class AuthDataSourceImpl internal constructor(
     private val firebaseAuth: FirebaseAuth,
+    private val transformer: AuthTransformer,
 ) : AuthDataSource {
 
     override val authStateFlow: Flow<User?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            trySend(auth.currentUser?.toDomainUser())
+            trySend(auth.currentUser?.let { transformer.toUser(it) })
         }
         firebaseAuth.addAuthStateListener(listener)
         awaitClose { firebaseAuth.removeAuthStateListener(listener) }
     }
 
     override val currentUser: User?
-        get() = firebaseAuth.currentUser?.toDomainUser()
+        get() = firebaseAuth.currentUser?.let { transformer.toUser(it) }
 
     override suspend fun createUserWithEmail(
         email: String,
         password: String,
     ): NetworkResult<User> =
         catching {
-            firebaseAuth
+            val firebaseUser = firebaseAuth
                 .createUserWithEmailAndPassword(
                     email,
                     password,
                 )
                 .await()
                 .user!!
-                .toDomainUser()
+            transformer.toUser(firebaseUser)
         }
 
     override suspend fun signInWithEmail(
@@ -54,14 +52,14 @@ class AuthDataSourceImpl internal constructor(
         password: String,
     ): NetworkResult<User> =
         catching {
-            firebaseAuth
+            val firebaseUser = firebaseAuth
                 .signInWithEmailAndPassword(
                     email,
                     password,
                 )
                 .await()
                 .user!!
-                .toDomainUser()
+            transformer.toUser(firebaseUser)
         }
 
     override suspend fun signInWithGoogle(
@@ -72,24 +70,14 @@ class AuthDataSourceImpl internal constructor(
                 idToken,
                 null,
             )
-            firebaseAuth
+            val firebaseUser = firebaseAuth
                 .signInWithCredential(credential)
                 .await()
                 .user!!
-                .toDomainUser()
+            transformer.toUser(firebaseUser)
         }
 
     override fun signOut() =
         firebaseAuth.signOut()
-
-    /**
-     * Maps a [FirebaseUser] into the cross-module [User] domain type.
-     */
-    private fun FirebaseUser.toDomainUser() =
-        User(
-            displayName = displayName,
-            email = email,
-            uid = uid,
-        )
 }
 
