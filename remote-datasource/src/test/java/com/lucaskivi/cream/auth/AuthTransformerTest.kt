@@ -18,8 +18,16 @@ class AuthTransformerTest {
         @Test
         fun `keeps a null display name and email`() {
             // Setup
-            val firebaseUser = firebaseUser(displayName = null, email = null, uid = "uid-ada")
-            val expected = User(displayName = null, email = null, uid = "uid-ada")
+            val firebaseUser = firebaseUser(
+                displayName = null,
+                email = null,
+                uid = "uid-ada",
+            )
+            val expected = User(
+                displayName = null,
+                email = null,
+                uid = "uid-ada",
+            )
 
             // Test
             val result = transformer.toUser(firebaseUser)
@@ -31,8 +39,16 @@ class AuthTransformerTest {
         @Test
         fun `maps display name, email, and uid`() {
             // Setup
-            val firebaseUser = firebaseUser(displayName = "Ada", email = "ada@example.com", uid = "uid-ada")
-            val expected = User(displayName = "Ada", email = "ada@example.com", uid = "uid-ada")
+            val firebaseUser = firebaseUser(
+                displayName = "Ada",
+                email = "ada@example.com",
+                uid = "uid-ada",
+            )
+            val expected = User(
+                displayName = "Ada",
+                email = "ada@example.com",
+                uid = "uid-ada",
+            )
 
             // Test
             val result = transformer.toUser(firebaseUser)

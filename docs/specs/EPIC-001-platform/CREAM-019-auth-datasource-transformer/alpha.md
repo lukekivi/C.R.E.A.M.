@@ -2,7 +2,7 @@
 
 **Stage:** recon ✓ · plan ✓ · work ✓ · **PR:** https://github.com/lukekivi/C.R.E.A.M./pull/27
 
-**Summary:** Shipped in PR #27. `AuthDataSourceImpl`'s private `FirebaseUser.toDomainUser()` is now an `internal` `AuthTransformer.toUser`, injected through the impl's internal constructor and built by `RemoteDataSourceContainerImpl`. `AuthTransformerTest` covers it. No behavior change.
+**Summary:** Shipped in PR #27. `AuthDataSourceImpl`'s private `FirebaseUser.toDomainUser()` is now an `internal` `AuthTransformer.toUser`, injected through the impl's internal constructor and built by `RemoteDataSourceContainerImpl`. `AuthTransformerTest` covers it, and `AuthDataSourceImplTest` (added in review at the user's request) covers the impl's hand-off. No behavior change.
 
 <details><summary>Recon</summary>
 
@@ -95,9 +95,9 @@ Move the `FirebaseUser` → `User` conversion out of `AuthDataSourceImpl` and in
   - `:app:compileDebugKotlin -x processDebugGoogleServices` green (worktree has no `google-services.json`; plain `:app` build fails on that, environmental).
   - Review agents: completeness PASS, test quality PASS, style reviewer no findings. /simplify (reuse, quality, efficiency, PHAME) all clean.
 - **Soft spots**:
-  - `AuthDataSourceImpl`'s use of the transformer is untested (no impl test exists; out of scope per ticket). A bypass of the transformer at any of the 5 call sites would not be caught by tests.
+  - `AuthDataSourceImplTest` (added after the PR opened, at the user's request) mocks `FirebaseAuth` and `AuthTransformer`; the five call sites' hand-off is verified. `signInWithGoogle` needs `mockkStatic(GoogleAuthProvider::class)`; `authStateFlow` fires the captured listener inside `addAuthStateListener`, so `first()` also checks the listener is removed on close.
   - Null test nulls `displayName` and `email` together; no mixed case (test reviewer: minor, not blocking).
   - Kept `?.let { transformer.toUser(it) }` over `?.let(transformer::toUser)` (quality-review nit) to match the plan's wording.
-- **Follow-ups**: `AuthDataSourceImplTest` (mock `FirebaseAuth` tasks + `AuthTransformer`, verify hand-off per STYLE § Datasource transformers): would need its own ticket.
+- **Follow-ups**: none.
 
 </details>
