@@ -30,7 +30,7 @@ The design has to answer each of these. The list is a starting point and the rev
 - **Plaid's history window.** Plaid returns a limited history. A categorized transaction older than the window cannot be refetched, so its category would point at nothing unless the transaction is stored too.
 - **A failed or partial save.** The device believes a choice is saved when the backend never received it.
 - **Overwrites.** A later write, a bug, or a second device replaces a choice with no record of the earlier one.
-- **Category changes.** A category is renamed, merged, or removed after transactions were assigned to it.
+- **Category changes.** A category is renamed, merged, or removed after transactions were assigned to it. The fixed list in EPIC-005 cannot change this way, but the later epic for user-made categories can. What is stored now must survive that: removing a category must never remove the choices that point at it.
 - **Account deletion and backend mistakes.** Whether there is any backup or export outside the live collection.
 
 ## Scope (provisional)
@@ -38,7 +38,8 @@ The design has to answer each of these. The list is a starting point and the rev
 - An ADR deciding what is stored, how it is keyed, who may write it, and how each loss case above is handled. It amends or supersedes ADR 0001 where they conflict.
 - `functions/` and `firestore.rules`: the storage and its access path.
 - `functions/README.md`: the new data and wire formats.
-- `:remote-datasource`: a categorization datasource, exposed from the remote container.
+- The fixed category list, stored on the backend, each category with an ID and a kind.
+- `:remote-datasource`: a categorization datasource, exposed from the remote container. It fetches the category list and saves and fetches choices.
 - Contract fixtures for anything new on the wire, following CREAM-009.
 
 ## Out of scope
@@ -51,6 +52,7 @@ The design has to answer each of these. The list is a starting point and the rev
 - An accepted ADR records what is stored and why, and states for each loss case above whether the data survives and how.
 - A choice saved for one user is returned for that user and for no other, and an unauthenticated call is rejected.
 - A choice survives sign-out and sign-in, a reinstall, and disconnecting and relinking the institution, each shown by a test or a written manual check.
+- The app can fetch the category list, and a choice naming a category that is not in the list is rejected.
 - The device never treats a choice as saved before the backend has confirmed it.
 - The remote datasource is covered by tests against the contract fixtures.
 
@@ -60,7 +62,10 @@ The design has to answer each of these. The list is a starting point and the rev
 - **What identifies a transaction across a relink?** Transaction ID does not. A snapshot of merchant, amount, date, and account could, but accounts get new IDs too.
 - **Callables or direct Firestore access?** Callables match the existing rule. Opening the rules for this data would give offline writes and live updates, and would put durability in the Firestore SDK instead of our code.
 - **Is history kept?** Only the current choice, or every change with its time and source, so that an overwrite can be undone?
+- **Is the source of a choice stored with it?** That is, whether the user picked the category unprompted or approved a tool's suggestion, and which tool. The reasons text from EPIC-006 is not stored; it stays on the device.
 - **What happens on disconnect?** Keep the categorized data, delete it, or ask?
-- **Where does the category list live?** This follows from the category question in EPIC-005. If the backend holds it, saves can be validated.
+- **The category list lives on the backend from the start** (decided). EPIC-005's fixed list is stored there and fetched by the app, each category with its ID and its kind (spending, income, or transfer), so a save can be checked against it and the later epic for user-made categories adds to the same place. The list is a constant on the backend that every user starts with as their default, and the app fetches it through its own callable.
+- **A choice refers to its category by ID** (decided), never by name, so a rename cannot orphan it. The ID never changes and is never reused. Stored choices outlive the list they were made from.
+- **What happens to choices when a category is removed?** Belongs to the later epic and needs a lot of thought there, but the stored shape here must allow an answer, such as keeping the removed category readable or sending its transactions back for review.
 - **Is there a backup or export** outside the live collection?
 - **Does the backend need to read this data itself** for future inference or reports, or is it only a store for the device?
